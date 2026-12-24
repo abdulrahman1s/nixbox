@@ -99,25 +99,9 @@ pub fn find_attribute(attribute: &str) -> Option<Arc<App>> {
 
 #[cfg(test)]
 pub mod tests {
-    use std::sync::{Mutex, MutexGuard};
-
     use super::*;
     use crate::config::Settings;
     use crate::structures::CATEGORIES;
-
-    pub struct Exclusive(#[allow(dead_code)] MutexGuard<'static, ()>);
-
-    impl Drop for Exclusive {
-        fn drop(&mut self) {
-            register(Path::new("/nonexistent"));
-        }
-    }
-
-    /// Tests that add apps to the known ones take turns.
-    pub fn exclusive() -> Exclusive {
-        static LOCK: Mutex<()> = Mutex::new(());
-        Exclusive(LOCK.lock().unwrap_or_else(PoisonError::into_inner))
-    }
 
     /// tests/module.json is what the module writes for nix/example; that it
     /// still does is what nix/check.nix tests.

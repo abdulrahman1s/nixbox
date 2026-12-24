@@ -152,7 +152,11 @@ impl Window {
         let control = self.control();
         control.set_limit(limit);
         control.set_cores(cores);
-        choices::save_limits(&self.0.state, limit, cores);
+        if let Err(error) = choices::save_limits(&self.0.state, limit, cores) {
+            let error = error.to_string();
+            let reason = error.split(" (os error").next().unwrap_or_default();
+            self.toast(&format!("The limits could not be saved: {reason}"));
+        }
         // Not at every click of the + button: a running build starts again.
         if let Some(timer) = self.0.cores_timer.take() {
             timer.remove();

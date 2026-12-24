@@ -13,7 +13,7 @@ use crate::changes::changer::Changer;
 use crate::changes::updater::Updater;
 use crate::config::registry;
 use crate::structures::{
-    App, AssistantChoice, Event, Grants, Permission, PermissionKind, Suggestion, all_permissions,
+    App, AssistantChoice, Event, Grants, Permission, Suggestion, all_permissions,
 };
 use crate::utils::{Error, Result, collapse_whitespace, first_chars, json as js, process};
 
@@ -158,6 +158,7 @@ pub fn suggest(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::structures::PermissionKind;
 
     fn grants(presets: &[&str], folders: &[&str]) -> Grants {
         let owned = |names: &[&str]| names.iter().map(|&name| name.to_owned()).collect();

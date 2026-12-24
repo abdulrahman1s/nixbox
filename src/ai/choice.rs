@@ -132,10 +132,10 @@ mod tests {
             load(&AssistantRequest::default()),
             chosen(Assistant::Claude, "", "")
         );
-        choices::save_limits(&state, 5, 0);
+        choices::save_limits(&state, 5, 0).unwrap();
         choices::save_choice(&state, &chosen(Assistant::Claude, "opus", "max"));
         choices::save_choice(&state, &chosen(Assistant::Codex, "gpt-x", "low"));
-        choices::save_limits(&state, 7, 0);
+        choices::save_limits(&state, 7, 0).unwrap();
         assert_eq!(
             (
                 load(&AssistantRequest::default()),
