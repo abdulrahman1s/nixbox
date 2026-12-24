@@ -17,4 +17,6 @@ mod ai;
 #[cfg(feature = "app")]
 mod changes;
 #[cfg(feature = "app")]
+pub mod tools;
+#[cfg(feature = "app")]
 mod ui;
