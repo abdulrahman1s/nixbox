@@ -62,7 +62,7 @@ pub fn object_schema(fields: &Value) -> Value {
     json!({"type": "object", "additionalProperties": false, "required": names, "properties": fields})
 }
 
-/// What an app did when it was started once on a hidden screen (nix/try_app.py).
+/// What an app did when it was started once on a hidden screen (tools/trial).
 #[derive(Debug, Clone, Default)]
 struct Trial {
     tried: bool,
