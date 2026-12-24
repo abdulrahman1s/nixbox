@@ -2,7 +2,9 @@
 
 use std::path::Path;
 
-use crate::config::SETTINGS;
+use crate::commands::args::ActivityArguments;
+use crate::config::paths::state_path;
+use crate::config::{SETTINGS, registry};
 use crate::recorder::names::display_name;
 use crate::utils::now;
 use crate::{database::ActivityDatabase, structures::*, utils::*};
@@ -11,8 +13,17 @@ const HINT: &str =
     "nothing is recorded; set programs.nixbox.activity.enable = true in your NixOS configuration";
 const USES: u32 = 15;
 
+pub fn run(given: &ActivityArguments) -> Result<()> {
+    let app = given
+        .name
+        .as_deref()
+        .map(|name| registry::find(name).map_or_else(|| name.to_owned(), |app| app.id.clone()));
+    println!("{}", report(&state_path(), given.days, app.as_deref())?);
+    Ok(())
+}
+
 /// What was recorded in the last `days` days, about one app or all.
-pub fn report(state: &Path, days: i32, app: Option<&str>) -> Result<String> {
+fn report(state: &Path, days: i32, app: Option<&str>) -> Result<String> {
     let Some(history) = ActivityDatabase::connect_readonly(state).ok().flatten() else {
         return Err(Error::new(if SETTINGS.activity.is_some() {
             "nothing is recorded yet"
