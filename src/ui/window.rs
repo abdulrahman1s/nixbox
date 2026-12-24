@@ -5,7 +5,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use crate::changes::updater::Updater;
-use crate::structures::{App, AppStatus, Confirm, Proposal};
+use crate::structures::{App, AppStatus, Confirm, Proposal, SystemStatus};
 use crate::utils::{Control, Error, Result};
 
 /// The window. Clones are the same window.
@@ -26,6 +26,11 @@ impl Window {
 
     /// The apps as they were at the last check.
     pub fn statuses(&self) -> Vec<AppStatus> {
+        todo!()
+    }
+
+    /// What the system page found, for the security page.
+    pub fn system_status(&self) -> Option<SystemStatus> {
         todo!()
     }
 

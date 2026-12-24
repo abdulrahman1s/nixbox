@@ -204,6 +204,12 @@ fn save(file: &Path, packages: &[CatalogPackage]) -> std::io::Result<()> {
     fs::rename(temporary, file)
 }
 
+fn keep(file: &Path, packages: &[CatalogPackage]) {
+    if let Err(error) = save(file, packages) {
+        log::warn!("the package list could not be kept: {error}");
+    }
+}
+
 fn download() -> Result<Vec<CatalogPackage>> {
     let headers = [("Accept-Encoding".to_owned(), "br".to_owned())];
     let answer = http::open(URL, &headers).map_err(|_| unreachable())?;
@@ -215,6 +221,13 @@ fn download() -> Result<Vec<CatalogPackage>> {
 /// Getting the list anew takes about ten seconds.
 pub fn fetch(state: &Path) -> Result<Vec<CatalogPackage>> {
     fetch_with(&saved_file(state), is_recent, download)
+}
+
+/// The list as it is now. Fails when it cannot be downloaded.
+pub fn refresh(state: &Path) -> Result<Vec<CatalogPackage>> {
+    let packages = download()?;
+    keep(&saved_file(state), &packages);
+    Ok(packages)
 }
 
 fn fetch_with(
@@ -229,9 +242,7 @@ fn fetch_with(
     }
     match download() {
         Ok(packages) => {
-            if let Err(error) = save(file, &packages) {
-                log::warn!("the package list could not be kept: {error}");
-            }
+            keep(file, &packages);
             Ok(packages)
         }
         Err(error) => read_saved(file).ok_or(error),

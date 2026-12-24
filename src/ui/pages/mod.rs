@@ -1,5 +1,23 @@
 //! The tabs of the window.
 
+mod clean;
+mod cleaning;
+mod colors;
+mod discover;
+mod generations;
+mod open;
+mod parts;
+mod permissions;
+mod security;
+mod sizes;
+
+pub use clean::CleanPage;
+pub use discover::DiscoverPage;
+pub use generations::GenerationsPage;
+pub use permissions::PermissionsPage;
+pub use security::SecurityPage;
+pub use sizes::SizesPage;
+
 /// What the window asks of every tab.
 pub trait Page {
     fn widget(&self) -> gtk::Widget;

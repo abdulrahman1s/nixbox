@@ -277,6 +277,11 @@ pub fn fetch(state: &Path, repo: &Path, prefetched: Option<&str>) -> Result<Gith
     Ok(found)
 }
 
+/// The digest of the lock file that the cache has everything for.
+pub fn fetch_published() -> Option<String> {
+    RemoteApi.published()
+}
+
 fn read_json_or_null(file: &Path) -> Value {
     std::fs::read(file)
         .ok()
