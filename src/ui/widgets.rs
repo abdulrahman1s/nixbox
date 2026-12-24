@@ -158,7 +158,7 @@ pub struct ProgressRow {
     pub root: gtk::Revealer,
     /// For margins.
     pub row: gtk::Box,
-    bar: gtk::ProgressBar,
+    pub bar: gtk::ProgressBar,
     text: gtk::Label,
     pause: gtk::Button,
     stop: gtk::Button,
@@ -218,6 +218,11 @@ impl ProgressRow {
         self.pause.set_tooltip_text(Some(action));
         set_spoken(&self.pause, action);
         self.stop.set_visible(now.stoppable);
+    }
+
+    /// Say something else until the next `show`.
+    pub fn set_text(&self, text: &str) {
+        self.text.set_label(text);
     }
 
     pub fn hide(&self) {

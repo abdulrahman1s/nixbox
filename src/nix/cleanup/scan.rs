@@ -137,7 +137,7 @@ fn query_unused() -> Result<(u64, u64), String> {
 }
 
 /// System versions beyond the newest ones, never one in use.
-pub(super) fn find_old_generations(place: &SystemPaths) -> Vec<u32> {
+pub fn find_old_generations(place: &SystemPaths) -> Vec<u32> {
     let (links, used) = (place.versions(), place.used());
     let old = &links[..links.len().saturating_sub(KEEP_GENERATIONS)];
     old.iter()
