@@ -7,6 +7,8 @@ updates apps that are pinned to their own release, adds new ones from a GitHub
 link, installs whole system updates, and cleans up after them. It edits your
 configuration for you, and only after the result is built and installed.
 
+![The Apps page, listing apps with their installed and newest versions](docs/window.png)
+
 ```console
 $ app-updates check
 claude  2.1.0 -> 2.1.4  (61.2 MB)
