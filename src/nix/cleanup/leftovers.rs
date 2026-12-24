@@ -12,9 +12,12 @@ use crate::nix::generations::SystemPaths;
 use crate::structures::{CleanupItem, CleanupKind, HistoryEntry, HistoryKind, StorePaths};
 use crate::utils::{normalize, process, resolve};
 
+/// Below the home folder, and never the home folder itself.
 pub(super) fn is_own_folder(folder: &Path, home: &Path) -> bool {
+    let (real, home) = (resolve(folder), resolve(home));
     folder.symlink_metadata().is_ok_and(|about| about.is_dir())
-        && resolve(folder).starts_with(resolve(home))
+        && real.starts_with(&home)
+        && real != home
 }
 
 /// What one system needs and another does not.
@@ -232,6 +235,16 @@ mod tests {
 
     use super::super::scan::tests::{home, place, versions};
     use super::*;
+
+    #[test]
+    fn the_home_folder_is_never_left_over() {
+        let home = tempfile::tempdir().unwrap();
+        fs::create_dir(home.path().join("tool")).unwrap();
+        let exact = ["", ".", "tool"].map(str::to_owned);
+        let found = find_leftovers(&[], &exact, home.path());
+        let folders: Vec<_> = found.into_iter().map(|(folder, _)| folder).collect();
+        assert_eq!(folders, [home.path().join("tool")]);
+    }
 
     #[test]
     fn a_folder_is_emptied_and_stays() {
