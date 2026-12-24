@@ -13,7 +13,7 @@
 #   8. homeFiles: created when missing; the bind of a missing file is skipped,
 #                 and what the app writes there would be lost.
 #   9. A systemd scope: optional CPU/memory limits, and a control group for every
-#      start of the app, by which nixbox/recorder.py knows what it uses.
+#      start of the app, by which src/recorder/ knows what it uses.
 #
 # Both helpers report readiness by writing one byte to a pipe this shell
 # reads, and exit when that pipe closes — so they never outlive the

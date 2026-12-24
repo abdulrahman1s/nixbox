@@ -82,7 +82,7 @@ assert lib.sort lib.lessThan (map (entry: entry.directory) kept.directories)
   == [ ".config/hello-tool" ".config/hello-window" ".local/share/hello-tool" ".local/share/hello-window" ".local/state/nixbox" ];
 assert map (entry: entry.file) kept.files == [ ".hello-2" ];
 
-pkgs.runCommand "nixbox-module-check" { nativeBuildInputs = [ pkgs.python3 pkgs.jq ]; } ''
+pkgs.runCommand "nixbox-module-check" { nativeBuildInputs = [ pkgs.jq self.packages.${pkgs.stdenv.hostPlatform.system}.default ]; } ''
   set -euo pipefail
   test "$(${apps.hello-window.installed}/bin/hello-window)" = "hello-window wayland audio"
   test "$(${apps.hello-changed.installed}/bin/hello-changed)" = "wayland secrets"
@@ -102,23 +102,20 @@ pkgs.runCommand "nixbox-module-check" { nativeBuildInputs = [ pkgs.python3 pkgs.
   cp ${etc."nixbox/installed.json".source} installed.json
   jq -e '. == {"claude": "2.0.0", "hello-changed": "${system.pkgs.hello.version}", "hello-nixpkgs": "${system.pkgs.hello.version}", "hello-commit": "0-unstable-2026-01-02.0304", "hello-editor": "1.0", "hello-page": "1.0", "hello-plain": "1.0",
     "hello-service": "1.0", "hello-source": "1.0", "hello-tool": "1.0", "hello-window": "1.0"}' installed.json
-  export NIXBOX_CONFIG=${etc."nixbox/config.json".source} PYTHONPATH=${../.} PYTHONDONTWRITEBYTECODE=1
-  python3 - <<'END'
-  from pathlib import Path
-  from nixbox import engine, github, sources
-  from nixbox.settings import SETTINGS
-  sources.register(Path("${./example}"))
-  assert [app.id for app in sources.APPS] == ["claude", "hello-changed", "hello-commit", "hello-editor", "hello-nixpkgs", "hello-page", "hello-plain", "hello-service", "hello-source", "hello-tool", "hello-window"]
-  for id, url in {"hello-source": "${apps.hello-source.src.url}", "hello-page": "${apps.hello-page.src.url}", "hello-editor": "${apps.hello-editor.src.url}"}.items():
-      assert sources.find(id).url("1.0") == url, id
-  assert sources.find("hi").url("1.0") == "${apps.hello-plain.src.url}"
-  assert list(sources.CATEGORIES) == "${toString (import ./categories.nix)}".split()
-  assert [sources.find(id).category for id in ("claude", "hello-tool", "hello-plain")] == ["AI", "Development", "Other"]
-  assert sources.PIN_FILES == ("nixbox/versions.json",)
-  assert engine.repo_path() == Path.home() / "nixos"
-  assert 'nixosConfigurations."example"' in engine.SYSTEM_ATTR
-  assert SETTINGS.permissions["secrets"] == "saved passwords" and "host-network" in SETTINGS.permissions and sources.find("hello-changed").unpinned
-  assert SETTINGS.sandbox and SETTINGS.persistRoot == "/persist" and github.branch() == "trunk"
-  END
+
+  # The tests of src/config/registry.rs read this copy of the settings.
+  jq . ${etc."nixbox/config.json".source} > config.json
+  if ! diff -u ${../tests/module.json} config.json; then
+    echo "The module writes other settings. If that is intended, copy them to tests/module.json."
+    exit 1
+  fi
+
+  export HOME=$PWD NIXBOX_CONFIG=${etc."nixbox/config.json".source} NIXBOX_REPO=${./example}
+  nixbox permissions | tee holders
+  grep -q '(secrets): Hello Changed$' holders
+  grep -q '(wayland): Hello, Hello Changed$' holders
+  grep -q '^Without a sandbox, .*: Hello, Hello, Hello$' holders
+  nixbox permissions hello-changed | grep -E '^yes +secrets +saved passwords$'
+  nixbox history
   touch $out
 ''

@@ -32,6 +32,17 @@ name = "nixbox-record"
 path = "src/bin/record.rs"
 required-features = ["app"]
 
+# For nix/added-apps.nix.
+[[bin]]
+name = "nixbox-inspect"
+path = "src/bin/inspect.rs"
+required-features = ["app"]
+
+[[bin]]
+name = "nixbox-try"
+path = "src/bin/try.rs"
+required-features = ["app"]
+
 [dependencies]
 # Errors and logging
 env_logger = { version = "0.11", default-features = false, features = ["auto-color"] }

@@ -269,7 +269,7 @@ in
         Slice = "sandboxed.slice";
         KillMode = "mixed";
         TimeoutStopSec = 10;
-        # Read by nixbox/recorder.py.
+        # Read by src/recorder/.
         IPAccounting = true;
         IOAccounting = true;
       };
