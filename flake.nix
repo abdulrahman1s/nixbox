@@ -37,6 +37,7 @@
         # Building the package runs the unit tests.
         package = self.packages.${system}.default;
         pin = self.packages.${system}.pin;
+        tools = import ./nix/check-tools.nix { inherit pkgs; nixbox = self.packages.${system}.default; };
         module = import ./nix/check.nix { inherit self nixpkgs pkgs impermanence; };
       } // nixpkgs.lib.mapAttrs' (file: _: {
         name = "sandbox-${nixpkgs.lib.removeSuffix ".nix" file}";

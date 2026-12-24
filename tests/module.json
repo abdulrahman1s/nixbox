@@ -1,0 +1,42 @@
+{
+  "activity": null,
+  "addedApps": "added-apps",
+  "apps": [
+    {
+      "aliases": [],
+      "category": "AI",
+      "hidden": false,
+      "id": "claude",
+      "name": "Claude Code",
+      "package": "claude-code",
+      "pins": "shared",
+      "repo": "anthropics/claude-code",
+      "summary": "",
+      "type": "claude-code"
+    }
+  ],
+  "configuration": "example",
+  "flake": "~/nixos",
+  "permissions": {
+    "accounts": "the names of the user accounts on this computer",
+    "discovery": "finding printers and other devices in the local network",
+    "host-network": "the internet, and every service on this computer; use it instead of network",
+    "kvm": "hardware acceleration for virtual machines",
+    "secrets": "saved passwords",
+    "u2f": "security keys and smart cards"
+  },
+  "persistRoot": "/persist",
+  "pins": "nixbox/versions.json",
+  "sandbox": true,
+  "sharedPins": null,
+  "system": {
+    "branch": "trunk",
+    "cache": null,
+    "cacheDigest": "ci/flake-lock-hash",
+    "cacheWorkflow": null,
+    "prefetched": null,
+    "prefetchedSystem": null,
+    "repo": null,
+    "updateWorkflow": null
+  }
+}
