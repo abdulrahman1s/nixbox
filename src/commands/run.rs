@@ -1,7 +1,5 @@
 use std::process::ExitCode;
 
-use clap::Parser;
-
 use crate::commands::args::{Arguments, Command};
 use crate::commands::{apps, permissions, system};
 use crate::config::settings::SETTINGS;
@@ -42,7 +40,7 @@ fn check_setup(command: Option<&Command>) -> Result<()> {
 }
 
 pub fn run() -> ExitCode {
-    let given = Arguments::parse();
+    let given = Arguments::read();
     start_logging("nixbox");
     let result = check_setup(given.command.as_ref()).and_then(|()| {
         registry::register(&paths::repo_path());
