@@ -23,10 +23,10 @@ fn new_switch(permission: &Permission, active: bool, why: Option<&String>) -> ad
     let suggested = why.map(|why| format!("Suggested: {why}"));
     let row = adw::SwitchRow::builder()
         .use_markup(false)
-        .title(&permission.title)
-        .subtitle(suggested.as_ref().unwrap_or(&permission.text))
         .active(active)
         .build();
+    row.set_title(&permission.title);
+    row.set_subtitle(suggested.as_ref().unwrap_or(&permission.text));
     let icon = gtk::Image::from_icon_name(permission.icon);
     if why.is_some() {
         icon.add_css_class("accent");
