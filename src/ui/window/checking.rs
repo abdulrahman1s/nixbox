@@ -10,7 +10,12 @@ use crate::utils::{Result, now};
 fn is_same(one: &AppStatus, other: &AppStatus) -> bool {
     let app = |status: &AppStatus| {
         let app = &status.app;
-        (app.id.clone(), app.name.clone(), app.info.clone())
+        (
+            app.id.clone(),
+            app.name.clone(),
+            app.summary.clone(),
+            app.info.clone(),
+        )
     };
     let found = |status: &AppStatus| {
         (
@@ -129,7 +134,7 @@ mod tests {
         let before = [status("1.1", "A tool")];
         assert!(are_same(&before, &[status("1.1", "A tool")]));
         assert!(!are_same(&before, &[status("1.2", "A tool")]));
-        // Only its app.json was edited.
+        // Only its description was edited.
         assert!(!are_same(&before, &[status("1.1", "The tool")]));
         assert!(!are_same(&before, &[]));
     }
