@@ -34,7 +34,7 @@
       };
 
       checks.${system} = {
-        # Building the package runs the unit tests.
+        # The unit tests are not in it: `make test`.
         package = self.packages.${system}.default;
         pin = self.packages.${system}.pin;
         tools = import ./nix/check-tools.nix { inherit pkgs; nixbox = self.packages.${system}.default; };

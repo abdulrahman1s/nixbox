@@ -1,18 +1,15 @@
-{ lib, rustPlatform, pkg-config, wrapGAppsHook4, libadwaita, adwaita-icon-theme, sqlite, xz, zstd
+{ lib, callPackage, pkg-config, wrapGAppsHook4, libadwaita, adwaita-icon-theme, sqlite, xz, zstd
 , makeDesktopItem, copyDesktopItems, git, nix, nvd, zsh, jq, btrfs-progs, kmod
-, swayidle, pipewire, systemd, file, unzip }:
+, swayidle, pipewire, systemd }:
 
 let crate = import ./crate.nix { inherit lib; };
 in
-rustPlatform.buildRustPackage (crate // {
+callPackage ./libraries.nix { } (crate // {
   pname = "nixbox";
 
   nativeBuildInputs = [ pkg-config wrapGAppsHook4 copyDesktopItems ];
   buildInputs = [ libadwaita sqlite xz zstd ];
   cargoBuildFlags = map (name: "--bin=${name}") [ "nixbox" "nixbox-record" "nixbox-inspect" "nixbox-try" ];
-
-  nativeCheckInputs = [ nix git zsh jq file unzip zstd ];
-  preCheck = "export HOME=$(mktemp -d)";
 
   # The programs that only nix/added-apps.nix runs stay off the PATH. The icons
   # are Adwaita's under names of our own, so that they look the same in every theme.

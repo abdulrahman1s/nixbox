@@ -1,0 +1,27 @@
+name: Compiled libraries
+description: Take the libraries that nix/libraries.nix compiles from the last run, or compile and keep them.
+runs:
+  using: composite
+  steps:
+    # Named after what they are made of, which a new version does not change.
+    - id: libraries
+      shell: bash
+      run: |
+        window=$(nix eval --raw .#default.libraries) pin=$(nix eval --raw .#pin.libraries)
+        # The hashes in /nix/store/<hash>-<name>.
+        echo "key=${window:11:32}-${pin:11:32}" >> "$GITHUB_OUTPUT"
+    - id: cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/libraries
+        key: libraries-${{ steps.libraries.outputs.key }}
+    - if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        nix build --no-link --print-build-logs .#default.libraries .#pin.libraries
+        nix copy --to "file://$HOME/libraries?compression=none" .#default.libraries .#pin.libraries
+    - if: steps.cache.outputs.cache-hit == 'true'
+      shell: bash
+      run: |
+        sudo "$(command -v nix)" copy --no-check-sigs --from "file://$HOME/libraries" \
+          "$(nix eval --raw .#default.libraries)" "$(nix eval --raw .#pin.libraries)"

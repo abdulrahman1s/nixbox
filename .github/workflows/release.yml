@@ -30,6 +30,7 @@ jobs:
             exit 1
           fi
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+      - uses: ./.github/actions/libraries
       - run: nix shell --inputs-from . nixpkgs#nodejs_26 --command npm ci --prefix .github/release --ignore-scripts --no-audit --no-fund
       - env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

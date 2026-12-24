@@ -23,8 +23,9 @@ jobs:
           path: |
             ~/.cargo/registry
             target
-          # The compiler comes from flake.lock.
-          key: cargo-${{ hashFiles('Cargo.lock', 'flake.lock') }}
+          # The compiler comes from flake.lock, and the libraries of the shell from
+          # the other two: a key that is found is not saved again.
+          key: cargo-${{ hashFiles('Cargo.lock', 'flake.lock', 'flake.nix', 'nix/package.nix') }}
           restore-keys: cargo-
       - run: nix develop --command make lint
       - run: nix develop --command make test
@@ -39,4 +40,5 @@ jobs:
           persist-credentials: false
       # Turns on KVM, for the check in a virtual machine.
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+      - uses: ./.github/actions/libraries
       - run: nix flake check --print-build-logs

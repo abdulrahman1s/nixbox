@@ -12,10 +12,6 @@
       ../Cargo.lock
       ../src
       ../assets
-      # Tests read what the module makes of the example.
-      ../tests
-      ./categories.nix
-      ./example
     ];
   };
 

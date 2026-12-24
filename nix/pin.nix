@@ -1,16 +1,14 @@
 # Only the pin refresher, for CI: no GTK, and no library of the system.
-{ lib, rustPlatform, makeBinaryWrapper, git, nix }:
+{ lib, callPackage, makeBinaryWrapper, git, nix }:
 
 let crate = import ./crate.nix { inherit lib; };
 in
-rustPlatform.buildRustPackage (crate // {
+callPackage ./libraries.nix { } (crate // {
   pname = "nixbox-pin";
 
   nativeBuildInputs = [ makeBinaryWrapper ];
   buildNoDefaultFeatures = true;
-  checkNoDefaultFeatures = true;
   cargoBuildFlags = [ "--bin=nixbox-pin" ];
-  nativeCheckInputs = [ git ];
 
   postFixup = "wrapProgram $out/bin/nixbox-pin --prefix PATH : ${lib.makeBinPath [ git nix ]}";
 
