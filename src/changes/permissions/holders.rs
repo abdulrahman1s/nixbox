@@ -3,12 +3,15 @@ use std::sync::Arc;
 use crate::config::registry;
 use crate::structures::{App, Grants, Permission, all_permissions};
 
+/// A permission, and the apps that have it.
+pub type Holders = (Permission, Vec<Arc<App>>);
+
 /// Each permission with the apps that have it, and the apps without a sandbox.
-pub fn find_holders() -> (Vec<(Permission, Vec<Arc<App>>)>, Vec<Arc<App>>) {
+pub fn find_holders() -> (Vec<Holders>, Vec<Arc<App>>) {
     find_among(registry::apps())
 }
 
-fn find_among(mut apps: Vec<Arc<App>>) -> (Vec<(Permission, Vec<Arc<App>>)>, Vec<Arc<App>>) {
+fn find_among(mut apps: Vec<Arc<App>>) -> (Vec<Holders>, Vec<Arc<App>>) {
     apps.retain(|app| app.added && !app.indirect);
     apps.sort_by_key(|app| app.name.to_lowercase());
     let (sandboxed, free): (Vec<_>, Vec<_>) = apps.into_iter().partition(|app| app.sandboxed);
