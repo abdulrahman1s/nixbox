@@ -1,4 +1,4 @@
-//! nixbox-pin, see src/pin.rs.
+//! nixbox-pin, see src/apps/pin.rs.
 
 use std::path::Path;
 
