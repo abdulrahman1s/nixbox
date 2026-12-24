@@ -10,7 +10,9 @@ pub mod sources;
 mod text;
 
 #[cfg(feature = "app")]
-pub mod activity;
+pub mod commands;
+#[cfg(feature = "app")]
+pub mod database;
 #[cfg(feature = "app")]
 mod download;
 #[cfg(feature = "app")]
@@ -19,7 +21,13 @@ mod history;
 mod nixcache;
 
 #[cfg(feature = "app")]
+pub mod recorder;
+#[cfg(feature = "app")]
+pub mod structures;
+#[cfg(feature = "app")]
 pub mod ui;
+#[cfg(feature = "app")]
+pub mod utils;
 
 #[cfg(feature = "app")]
 mod waiting {

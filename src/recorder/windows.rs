@@ -28,7 +28,10 @@ pub fn ask(socket: &Path, message: &[u8], enough: impl Fn(&[u8]) -> bool) -> Opt
 }
 
 pub fn window(app: &Value, process: &Value) -> Option<Window> {
-    Some(Window { app: app.as_str().filter(|app| !app.is_empty())?.into(), process: process.as_u64() })
+    Some(Window {
+        app: app.as_str().filter(|app| !app.is_empty())?.into(),
+        process: process.as_u64(),
+    })
 }
 
 pub fn niri(answer: &[u8]) -> Option<Window> {
@@ -51,7 +54,11 @@ pub fn sway(answer: &[u8]) -> Option<Window> {
     let mut nodes: Vec<Value> = vec![serde_json::from_slice(answer.get(14..)?).ok()?];
     while let Some(mut node) = nodes.pop() {
         if node["focused"] == true {
-            let app = if node["app_id"].is_string() { &node["app_id"] } else { &node["window_properties"]["class"] };
+            let app = if node["app_id"].is_string() {
+                &node["app_id"]
+            } else {
+                &node["window_properties"]["class"]
+            };
             return window(app, &node["pid"]);
         }
         for inside in ["nodes", "floating_nodes"] {
@@ -64,16 +71,25 @@ pub fn sway(answer: &[u8]) -> Option<Window> {
 }
 
 /// The window in front. None without one, or on a desktop that does not tell.
-pub fn focused() -> Option<Window> {
+pub fn fetch_focused() -> Option<Window> {
     let variable = |name| std::env::var(name).ok().filter(|value| !value.is_empty());
     if let Some(socket) = variable("NIRI_SOCKET") {
-        niri(&ask(Path::new(&socket), b"\"FocusedWindow\"\n", |answer| answer.ends_with(b"\n"))?)
+        niri(&ask(
+            Path::new(&socket),
+            b"\"FocusedWindow\"\n",
+            |answer| answer.ends_with(b"\n"),
+        )?)
     } else if let Some(session) = variable("HYPRLAND_INSTANCE_SIGNATURE") {
-        let socket = Path::new(&variable("XDG_RUNTIME_DIR")?).join("hypr").join(session).join(".socket.sock");
+        let socket = Path::new(&variable("XDG_RUNTIME_DIR")?)
+            .join("hypr")
+            .join(session)
+            .join(".socket.sock");
         hyprland(&ask(&socket, b"j/activewindow", |_| false)?)
     } else {
         let tree = [&b"i3-ipc"[..], &0u32.to_ne_bytes(), &4u32.to_ne_bytes()].concat();
-        sway(&ask(Path::new(&variable("SWAYSOCK")?), &tree, |answer| i3_length(answer).is_some_and(|length| answer.len() >= length))?)
+        sway(&ask(Path::new(&variable("SWAYSOCK")?), &tree, |answer| {
+            i3_length(answer).is_some_and(|length| answer.len() >= length)
+        })?)
     }
 }
 
@@ -85,13 +101,27 @@ mod tests {
 
     #[test]
     fn windows_of_each_compositor() {
-        let found = |app: &str| Some(Window { app: app.into(), process: Some(7) });
-        assert_eq!(niri(br#"{"Ok":{"FocusedWindow":{"app_id":"org.x","pid":7}}}"#), found("org.x"));
+        let found = |app: &str| {
+            Some(Window {
+                app: app.into(),
+                process: Some(7),
+            })
+        };
+        assert_eq!(
+            niri(br#"{"Ok":{"FocusedWindow":{"app_id":"org.x","pid":7}}}"#),
+            found("org.x")
+        );
         assert_eq!(niri(br#"{"Ok":{"FocusedWindow":null}}"#), None);
         assert_eq!(hyprland(br#"{"class":"x","pid":7}"#), found("x"));
         assert_eq!(hyprland(b"{}"), None);
         let tree = json!({"nodes": [{"nodes": [{"app_id": "other", "pid": 1, "nodes": []}], "floating_nodes": [{"focused": true, "app_id": null, "pid": 7, "window_properties": {"class": "Steam"}}]}]}).to_string();
-        let answer = [&b"i3-ipc"[..], &(tree.len() as u32).to_ne_bytes(), &4u32.to_ne_bytes(), tree.as_bytes()].concat();
+        let answer = [
+            &b"i3-ipc"[..],
+            &(tree.len() as u32).to_ne_bytes(),
+            &4u32.to_ne_bytes(),
+            tree.as_bytes(),
+        ]
+        .concat();
         assert_eq!(i3_length(&answer), Some(answer.len()));
         assert_eq!(sway(&answer), found("Steam"));
         assert_eq!(sway(b"i3"), None);

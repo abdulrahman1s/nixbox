@@ -15,7 +15,7 @@ default = ["app"]
 # GTK nor any other library of the system.
 app = [
   "dep:adw", "dep:async-channel", "dep:brotli-decompressor", "dep:bzip2", "dep:clap", "dep:ctrlc",
-  "dep:gtk", "dep:liblzma", "dep:pangocairo", "dep:rusqlite", "dep:rustix", "dep:similar", "dep:tempfile", "dep:zstd",
+  "dep:gtk", "dep:liblzma", "dep:env_logger", "dep:log", "dep:pangocairo", "dep:rusqlite", "dep:rustix", "dep:similar", "dep:tempfile", "dep:zstd",
 ]
 
 [[bin]]
@@ -61,6 +61,8 @@ clap = { version = "4", features = ["derive"], optional = true }
 ctrlc = { version = "3", features = ["termination"], optional = true }
 gtk = { package = "gtk4", version = "0.11", features = ["v4_16"], optional = true }
 pangocairo = { version = "0.22", optional = true }
+env_logger = { version = "0.11", optional = true }
+log = { version = "0.4", optional = true }
 liblzma = { version = "0.4", optional = true }
 rusqlite = { version = "0.44", optional = true }
 rustix = { version = "1", features = ["event", "fs", "process"], optional = true }

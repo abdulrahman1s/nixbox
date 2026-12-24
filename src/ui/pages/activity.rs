@@ -7,29 +7,48 @@ use std::rc::Rc;
 use adw::prelude::*;
 use gtk::{glib, pango};
 
-use crate::activity::figures::{Metric, about, duration, moment};
-use crate::activity::names::{desktop_entry, shown_name};
-use crate::activity::store::{self, History, Totals, Use, midnight, ranked};
+use crate::database::ActivityDatabase;
 use crate::history::{now, shown_time};
+use crate::recorder::names::{display_name, find_desktop_entry};
 use crate::settings::SETTINGS;
 use crate::sources;
+use crate::structures::*;
 use crate::ui::chart::chart;
+use crate::utils::*;
 
-const RANGES: [(i32, &str, &str); 3] = [(1, "Today", "today"), (7, "7 Days", "in 7 days"), (30, "30 Days", "in 30 days")];
+const RANGES: [(i32, &str, &str); 3] = [
+    (1, "Today", "today"),
+    (7, "7 Days", "in 7 days"),
+    (30, "30 Days", "in 30 days"),
+];
 /// Permission uses in sight, and behind a row.
 const USES: usize = 6;
 const MORE_USES: u32 = 60;
 
 fn label(text: &str, classes: &[&str]) -> gtk::Label {
-    gtk::Label::builder().label(text).css_classes(classes.to_vec()).xalign(0.0).ellipsize(pango::EllipsizeMode::End).build()
+    gtk::Label::builder()
+        .label(text)
+        .css_classes(classes.to_vec())
+        .xalign(0.0)
+        .ellipsize(pango::EllipsizeMode::End)
+        .build()
 }
 
 fn paragraph(text: &str, classes: &[&str]) -> gtk::Label {
-    gtk::Label::builder().label(text).css_classes(classes.to_vec()).xalign(0.0).wrap(true).wrap_mode(pango::WrapMode::WordChar).build()
+    gtk::Label::builder()
+        .label(text)
+        .css_classes(classes.to_vec())
+        .xalign(0.0)
+        .wrap(true)
+        .wrap_mode(pango::WrapMode::WordChar)
+        .build()
 }
 
 fn listing() -> gtk::ListBox {
-    gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build()
+    gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .css_classes(["boxed-list"])
+        .build()
 }
 
 fn section(title: &str, inside: &impl IsA<gtk::Widget>) -> gtk::Box {
@@ -44,9 +63,12 @@ fn section(title: &str, inside: &impl IsA<gtk::Widget>) -> gtk::Box {
 fn picture(app: &str) -> gtk::Image {
     let image = gtk::Image::builder().pixel_size(32).build();
     let theme = gtk::IconTheme::for_display(&WidgetExt::display(&image));
-    match sources::by_id(app).and_then(|found| found.icon.clone()).filter(|icon| theme.has_icon(icon)) {
+    match sources::by_id(app)
+        .and_then(|found| found.icon.clone())
+        .filter(|icon| theme.has_icon(icon))
+    {
         Some(icon) => image.set_icon_name(Some(&icon)),
-        None => match desktop_entry(app).and_then(|entry| entry.icon()) {
+        None => match find_desktop_entry(app).and_then(|entry| entry.icon()) {
             Some(icon) => image.set_from_gicon(&icon),
             None => image.set_icon_name(Some("application-x-executable-symbolic")),
         },
@@ -68,17 +90,32 @@ impl ActivityPage {
     pub fn new(state: PathBuf, app: Option<String>) -> Rc<Self> {
         let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
         let content = gtk::Box::new(gtk::Orientation::Vertical, 18);
-        let page = Rc::new(ActivityPage { root, content, state, app, days: Cell::new(1), metric: Cell::new(Metric::Screen) });
+        let page = Rc::new(ActivityPage {
+            root,
+            content,
+            state,
+            app,
+            days: Cell::new(1),
+            metric: Cell::new(Metric::Screen),
+        });
 
-        let ranges = adw::ToggleGroup::builder().valign(gtk::Align::Center).build();
+        let ranges = adw::ToggleGroup::builder()
+            .valign(gtk::Align::Center)
+            .build();
         for (days, title, _) in RANGES {
-            ranges.add(adw::Toggle::builder().name(days.to_string()).label(title).build());
+            ranges.add(
+                adw::Toggle::builder()
+                    .name(days.to_string())
+                    .label(title)
+                    .build(),
+            );
         }
         ranges.connect_active_notify(glib::clone!(
             #[weak]
             page,
             move |ranges| {
-                page.days.set(RANGES[ranges.active() as usize % RANGES.len()].0);
+                page.days
+                    .set(RANGES[ranges.active() as usize % RANGES.len()].0);
                 page.refresh();
             }
         ));
@@ -89,16 +126,37 @@ impl ActivityPage {
             #[weak]
             page,
             move |metrics| {
-                page.metric.set(Metric::ALL[metrics.selected() as usize % Metric::ALL.len()]);
+                page.metric
+                    .set(Metric::ALL[metrics.selected() as usize % Metric::ALL.len()]);
                 page.refresh();
             }
         ));
-        let controls = gtk::CenterBox::builder().start_widget(&ranges).end_widget(&metrics).build();
-        let column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(18).margin_top(18).margin_bottom(30).margin_start(16).margin_end(16).build();
+        let controls = gtk::CenterBox::builder()
+            .start_widget(&ranges)
+            .end_widget(&metrics)
+            .build();
+        let column = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(18)
+            .margin_top(18)
+            .margin_bottom(30)
+            .margin_start(16)
+            .margin_end(16)
+            .build();
         column.append(&controls);
         column.append(&page.content);
-        let clamp = adw::Clamp::builder().child(&column).maximum_size(640).build();
-        page.root.append(&gtk::ScrolledWindow::builder().child(&clamp).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).hexpand(true).build());
+        let clamp = adw::Clamp::builder()
+            .child(&column)
+            .maximum_size(640)
+            .build();
+        page.root.append(
+            &gtk::ScrolledWindow::builder()
+                .child(&clamp)
+                .hscrollbar_policy(gtk::PolicyType::Never)
+                .vexpand(true)
+                .hexpand(true)
+                .build(),
+        );
         page
     }
 
@@ -108,13 +166,14 @@ impl ActivityPage {
         }
         // Without a history there is nothing to choose.
         let controls = self.content.prev_sibling();
-        let shown = History::open(&self.state).map(|history| self.show(&history));
+        let shown = ActivityDatabase::connect_readonly(&self.state)
+            .and_then(|history| history.map_or(Ok(false), |history| self.show(&history)));
         if let Some(controls) = controls {
-            controls.set_visible(matches!(shown, Some(Ok(true))));
+            controls.set_visible(matches!(shown, Ok(true)));
         }
         match shown {
-            Some(Ok(true)) => (),
-            Some(Err(error)) => self.content.append(&adw::StatusPage::builder().icon_name("dialog-warning-symbolic").title("The history cannot be read").description(glib::markup_escape_text(&error.to_string())).build()),
+            Ok(true) => (),
+            Err(error) => self.content.append(&adw::StatusPage::builder().icon_name("dialog-warning-symbolic").title("The history cannot be read").description(glib::markup_escape_text(&error.to_string())).build()),
             _ if SETTINGS.activity.is_some() => self.content.append(
                 &adw::StatusPage::builder().icon_name("document-open-recent-symbolic").title("Nothing recorded yet").description("What your apps use shows up here a minute after they run.").build(),
             ),
@@ -129,32 +188,59 @@ impl ActivityPage {
     }
 
     /// Whether there was anything to show.
-    fn show(self: &Rc<Self>, history: &History) -> rusqlite::Result<bool> {
-        let Some(began) = history.began()? else { return Ok(false) };
-        let (now, days, metric, app) = (now(), self.days.get(), self.metric.get(), self.app.as_deref());
-        let range = RANGES.iter().find(|range| range.0 == days).map_or("", |range| range.2);
+    fn show(self: &Rc<Self>, history: &ActivityDatabase) -> rusqlite::Result<bool> {
+        let Some(began) = history.fetch_start()? else {
+            return Ok(false);
+        };
+        let (now, days, metric, app) = (
+            now(),
+            self.days.get(),
+            self.metric.get(),
+            self.app.as_deref(),
+        );
+        let range = RANGES
+            .iter()
+            .find(|range| range.0 == days)
+            .map_or("", |range| range.2);
         let since = midnight(now, 1 - days);
-        let totals = history.totals(since)?;
+        let totals = history.fetch_totals(since)?;
 
-        let slots = history.series(metric, days, app, now)?;
+        let slots = history.fetch_series(metric, days, app, now)?;
         let value = match app {
             Some(app) => totals.get(app).and_then(|entry| entry.value(metric)),
             None if metric == Metric::Memory => {
                 let known: Vec<f64> = slots.iter().filter_map(|slot| slot.value).collect();
                 (!known.is_empty()).then(|| known.iter().sum::<f64>() / known.len() as f64)
             }
-            None => totals.values().filter_map(|entry| entry.value(metric)).reduce(|one, other| one + other),
+            None => totals
+                .values()
+                .filter_map(|entry| entry.value(metric))
+                .reduce(|one, other| one + other),
         };
         let head = gtk::Box::new(gtk::Orientation::Vertical, 4);
         head.set_margin_start(4);
-        head.append(&paragraph(&value.map_or("Not measured".into(), |value| metric.shown(Some(value))), &["hero-title", "numeric"]));
-        let when = if metric == Metric::Space { "now" } else { range };
-        head.append(&paragraph(&format!("{}, {when}", metric.text()), &["dim-label"]));
+        head.append(&paragraph(
+            &value.map_or("Not measured".into(), |value| metric.format(Some(value))),
+            &["hero-title", "numeric"],
+        ));
+        let when = if metric == Metric::Space {
+            "now"
+        } else {
+            range
+        };
+        head.append(&paragraph(
+            &format!("{}, {when}", metric.text()),
+            &["dim-label"],
+        ));
         self.content.append(&head);
 
         let card = gtk::Box::builder().css_classes(["card"]).build();
         let bars = chart(&format!("{} {range}", metric.title()), metric, slots);
-        for set in [WidgetExt::set_margin_top, WidgetExt::set_margin_bottom, WidgetExt::set_margin_start] {
+        for set in [
+            WidgetExt::set_margin_top,
+            WidgetExt::set_margin_bottom,
+            WidgetExt::set_margin_start,
+        ] {
             set(&bars, 14);
         }
         card.append(&bars);
@@ -164,14 +250,22 @@ impl ActivityPage {
             None => self.apps(&totals, metric),
             Some(app) => self.facts(totals.get(app)),
         }
-        self.uses(&history.uses(app, since, MORE_USES)?, now);
-        let mut note = format!("Recorded since {}, on this computer only.", shown_time(began, "%-d %B %Y"));
+        self.uses(&history.fetch_accesses(app, since, MORE_USES)?, now);
+        let mut note = format!(
+            "Recorded since {}, on this computer only.",
+            shown_time(began, "%-d %B %Y")
+        );
         if metric == Metric::Internet {
             note += " Internet use is known for apps in a sandbox of their own; other programs share the computer's connection and are left out.";
         }
-        self.content.append(&paragraph(&note, &["dim-label", "caption"]));
+        self.content
+            .append(&paragraph(&note, &["dim-label", "caption"]));
         if app.is_none() {
-            let delete = gtk::Button::builder().label("Delete History…").halign(gtk::Align::Start).css_classes(["destructive-action"]).build();
+            let delete = gtk::Button::builder()
+                .label("Delete History…")
+                .halign(gtk::Align::Start)
+                .css_classes(["destructive-action"])
+                .build();
             delete.connect_clicked(glib::clone!(
                 #[weak(rename_to = page)]
                 self,
@@ -183,24 +277,54 @@ impl ActivityPage {
     }
 
     fn apps(self: &Rc<Self>, totals: &std::collections::BTreeMap<String, Totals>, metric: Metric) {
-        let found = ranked(totals, metric);
-        let Some(most) = found.first().map(|(_, value)| *value) else { return };
+        let found = rank(totals, metric);
+        let Some(most) = found.first().map(|(_, value)| *value) else {
+            return;
+        };
         let rows = listing();
         for (entry, value) in found {
-            let text = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).valign(gtk::Align::Center).hexpand(true).build();
+            let text = gtk::Box::builder()
+                .orientation(gtk::Orientation::Vertical)
+                .spacing(6)
+                .valign(gtk::Align::Center)
+                .hexpand(true)
+                .build();
             let line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-            let name = label(&shown_name(&entry.app), &[]);
+            let name = label(&display_name(&entry.app), &[]);
             name.set_hexpand(true);
             line.append(&name);
-            line.append(&label(&metric.shown(Some(value)), &["dim-label", "numeric"]));
+            line.append(&label(
+                &metric.format(Some(value)),
+                &["dim-label", "numeric"],
+            ));
             text.append(&line);
-            text.append(&gtk::ProgressBar::builder().fraction(value / most).accessible_role(gtk::AccessibleRole::Presentation).build());
-            let inside = gtk::Box::builder().spacing(12).margin_top(10).margin_bottom(10).margin_start(12).margin_end(12).build();
+            text.append(
+                &gtk::ProgressBar::builder()
+                    .fraction(value / most)
+                    .accessible_role(gtk::AccessibleRole::Presentation)
+                    .build(),
+            );
+            let inside = gtk::Box::builder()
+                .spacing(12)
+                .margin_top(10)
+                .margin_bottom(10)
+                .margin_start(12)
+                .margin_end(12)
+                .build();
             inside.append(&picture(&entry.app));
             inside.append(&text);
-            inside.append(&gtk::Image::builder().icon_name("go-next-symbolic").css_classes(["dim-label"]).build());
+            inside.append(
+                &gtk::Image::builder()
+                    .icon_name("go-next-symbolic")
+                    .css_classes(["dim-label"])
+                    .build(),
+            );
             let row = gtk::ListBoxRow::builder().child(&inside).build();
-            row.update_property(&[gtk::accessible::Property::Label(&format!("{}, {}", name.label(), metric.shown(Some(value))))]);
+            row.update_property(&[gtk::accessible::Property::Label(&format!(
+                "{}, {}",
+                name.label(),
+                metric.format(Some(value))
+            ))]);
             let (state, app) = (self.state.clone(), entry.app.clone());
             row.connect_activate(move |row| show_app(row, &state, &app));
             rows.append(&row);
@@ -221,31 +345,54 @@ impl ActivityPage {
         };
         let used = &entry.used;
         for metric in Metric::ALL {
-            fact(metric.title(), metric.shown(entry.value(metric)));
+            fact(metric.title(), metric.format(entry.value(metric)));
         }
         if let Some(open) = used.open {
-            fact("Open", duration(open));
+            fact("Open", format_duration(open));
         }
         if let Some(opened) = used.opened {
-            fact("Started", if opened == 1.0 { "once".into() } else { format!("{opened:.0} times") });
+            fact(
+                "Started",
+                if opened == 1.0 {
+                    "once".into()
+                } else {
+                    format!("{opened:.0} times")
+                },
+            );
         }
         if used.peak.is_some() {
-            fact("Most memory at once", Metric::Memory.shown(used.peak));
+            fact("Most memory at once", Metric::Memory.format(used.peak));
         }
         self.content.append(&section("In this time", &rows));
     }
 
-    fn uses(&self, uses: &[Use], now: f64) {
+    fn uses(&self, uses: &[Access], now: f64) {
         if uses.is_empty() {
             return;
         }
         let rows = listing();
-        let row = |one: &Use| {
-            let when = if now - one.end < 30.0 { "now".into() } else { moment(one.start, now) };
-            let long = if one.end - one.start < 1.0 { "for a moment".into() } else { format!("for {}", duration(one.end - one.start)) };
-            let who = if self.app.is_some() { String::new() } else { format!("{} · ", shown_name(&one.app)) };
-            let title = about(&one.kind).map_or(one.kind.as_str(), |access| access.title);
-            let row = adw::ActionRow::builder().title(title).subtitle(glib::markup_escape_text(&format!("{who}{when}, {long}"))).build();
+        let row = |one: &Access| {
+            let when = if now - one.end < 30.0 {
+                "now".into()
+            } else {
+                format_moment(one.start, now)
+            };
+            let long = if one.end - one.start < 1.0 {
+                "for a moment".into()
+            } else {
+                format!("for {}", format_duration(one.end - one.start))
+            };
+            let who = if self.app.is_some() {
+                String::new()
+            } else {
+                format!("{} · ", display_name(&one.app))
+            };
+            let title =
+                find_access_kind(&one.kind).map_or(one.kind.as_str(), |access| access.title);
+            let row = adw::ActionRow::builder()
+                .title(title)
+                .subtitle(glib::markup_escape_text(&format!("{who}{when}, {long}")))
+                .build();
             row.add_prefix(&gtk::Image::from_icon_name(match one.kind.as_str() {
                 "camera" => "camera-web-symbolic",
                 "microphone" => "audio-input-microphone-symbolic",
@@ -270,7 +417,12 @@ impl ActivityPage {
     }
 
     fn ask_to_delete(self: &Rc<Self>) {
-        let question = adw::AlertDialog::new(Some("Delete the history?"), Some("Everything recorded about your apps is deleted for good. Recording goes on; turn it off in your NixOS configuration."));
+        let question = adw::AlertDialog::new(
+            Some("Delete the history?"),
+            Some(
+                "Everything recorded about your apps is deleted for good. Recording goes on; turn it off in your NixOS configuration.",
+            ),
+        );
         question.add_responses(&[("cancel", "Cancel"), ("delete", "Delete")]);
         question.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
         question.set_close_response("cancel");
@@ -280,8 +432,14 @@ impl ActivityPage {
                 #[weak(rename_to = page)]
                 self,
                 move |_, _| {
-                    if let Err(error) = store::clear(&page.state) {
-                        adw::AlertDialog::builder().heading("The history could not be deleted").body(error.to_string()).build().present(Some(&page.root));
+                    if let Err(error) = ActivityDatabase::connect(&page.state)
+                        .and_then(|database| database.delete_all())
+                    {
+                        adw::AlertDialog::builder()
+                            .heading("The history could not be deleted")
+                            .body(error.to_string())
+                            .build()
+                            .present(Some(&page.root));
                     }
                     page.refresh();
                 }
@@ -297,7 +455,12 @@ pub fn show_app(parent: &impl IsA<gtk::Widget>, state: &std::path::Path, app: &s
     page.refresh();
     let view = adw::ToolbarView::builder().content(&page.root).build();
     view.add_top_bar(&adw::HeaderBar::new());
-    let dialog = adw::Dialog::builder().title(shown_name(app)).content_width(580).content_height(700).child(&view).build();
+    let dialog = adw::Dialog::builder()
+        .title(display_name(app))
+        .content_width(580)
+        .content_height(700)
+        .child(&view)
+        .build();
     // The dialog keeps its page.
     dialog.connect_closed(move |_| page.root.set_visible(false));
     dialog.present(Some(parent));
