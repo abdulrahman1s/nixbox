@@ -3,6 +3,9 @@
   "pins": "local/versions.json",
   "sharedPins": "shared/versions.json",
   "sandbox": true,
+  "permissions": {
+    "secrets": "saved passwords"
+  },
   "system": {
     "branch": "main",
     "cache": "https://cache.example.org",

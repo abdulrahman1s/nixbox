@@ -15,7 +15,7 @@ default = ["app"]
 # GTK nor any other library of the system.
 app = [
   "dep:adw", "dep:async-channel", "dep:brotli-decompressor", "dep:bzip2", "dep:clap", "dep:ctrlc",
-  "dep:gtk", "dep:liblzma", "dep:env_logger", "dep:log", "dep:pangocairo", "dep:rusqlite", "dep:rustix", "dep:similar", "dep:tempfile", "dep:zstd",
+  "dep:gtk", "dep:liblzma", "dep:pangocairo", "dep:rusqlite", "dep:rustix", "dep:similar", "dep:tempfile", "dep:zstd",
 ]
 
 [[bin]]
@@ -27,47 +27,48 @@ required-features = ["app"]
 name = "nixbox-pin"
 path = "src/bin/pin.rs"
 
-# These two run for the module, see nix/added-apps.nix.
-[[bin]]
-name = "nixbox-inspect"
-path = "src/bin/inspect.rs"
-required-features = ["app"]
-
-[[bin]]
-name = "nixbox-try"
-path = "src/bin/try.rs"
-required-features = ["app"]
-
 [[bin]]
 name = "nixbox-record"
 path = "src/bin/record.rs"
 required-features = ["app"]
 
 [dependencies]
-base64 = "0.23"
-fancy-regex = "0.22"
+# Errors and logging
+env_logger = { version = "0.11", default-features = false, features = ["auto-color"] }
+log = "0.4"
+thiserror = "2"
+
+# HTTP
 flate2 = "1.1"
-serde = { version = "1", features = ["derive"] }
-# Versions files keep the order of their entries.
-serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
-sha2 = "0.11"
 ureq = { version = "3.6", default-features = false, features = ["platform-verifier", "rustls"] }
 
+# Serde; versions files keep the order of their entries
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
+
+# Text and checksums
+base64 = "0.23"
+fancy-regex = "0.22"
+sha2 = "0.11"
+similar = { version = "3", optional = true }
+
+# Window
 adw = { package = "libadwaita", version = "0.9", features = ["v1_7"], optional = true }
 async-channel = { version = "2", optional = true }
-brotli-decompressor = { version = "6", optional = true }
-bzip2 = { version = "0.6", optional = true }
-clap = { version = "4", features = ["derive"], optional = true }
-ctrlc = { version = "3", features = ["termination"], optional = true }
 gtk = { package = "gtk4", version = "0.11", features = ["v4_16"], optional = true }
 pangocairo = { version = "0.22", optional = true }
-env_logger = { version = "0.11", optional = true }
-log = { version = "0.4", optional = true }
+
+# Command line and processes
+clap = { version = "4", features = ["derive"], optional = true }
+ctrlc = { version = "3", features = ["termination"], optional = true }
+rustix = { version = "1", features = ["event", "fs", "process"], optional = true }
+tempfile = { version = "3", optional = true }
+
+# Binary caches and the database of Nix
+brotli-decompressor = { version = "6", optional = true }
+bzip2 = { version = "0.6", optional = true }
 liblzma = { version = "0.4", optional = true }
 rusqlite = { version = "0.44", optional = true }
-rustix = { version = "1", features = ["event", "fs", "process"], optional = true }
-similar = { version = "3", optional = true }
-tempfile = { version = "3", optional = true }
 zstd = { version = "0.14", features = ["pkg-config"], optional = true }
 
 [lints.rust]
