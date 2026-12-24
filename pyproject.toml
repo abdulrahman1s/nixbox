@@ -5,8 +5,9 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "nixbox"
 version = "0.1.0"
-description = "Update the apps and the system of a NixOS flake"
+description = "An app store for your NixOS configuration, with permissions"
 requires-python = ">=3.11"
+dependencies = ["brotli", "PyGObject"]
 
 [project.scripts]
 nixbox = "nixbox.cli:main"

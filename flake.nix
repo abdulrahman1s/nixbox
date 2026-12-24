@@ -1,15 +1,25 @@
 {
-  description = "Update the apps and the system of a NixOS flake, from a window or a terminal";
+  description = "An app store for your NixOS configuration, with permissions";
 
   inputs.nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
+  # Only for the sandbox of windowed apps.
+  inputs.nixpak = {
+    url = "github:nixpak/nixpak";
+    inputs.nixpkgs.follows = "nixpkgs";
+  };
+  # Only for the checks.
+  inputs.impermanence = {
+    url = "github:nix-community/impermanence";
+    inputs.nixpkgs.follows = "nixpkgs";
+  };
 
-  outputs = { self, nixpkgs }:
+  outputs = { self, nixpkgs, nixpak, impermanence }:
     let
       system = "x86_64-linux";
       pkgs = nixpkgs.legacyPackages.${system};
     in
     {
-      nixosModules.default = ./nix/module.nix;
+      nixosModules.default.imports = [ ./nix/module.nix (import ./nix/sandbox.nix { inherit nixpak; }) ];
 
       packages.${system} = {
         default = pkgs.callPackage ./nix/package.nix { };
@@ -19,7 +29,10 @@
       checks.${system} = {
         # Building the package runs the unit tests.
         package = self.packages.${system}.default;
-        module = import ./nix/check.nix { inherit self nixpkgs pkgs; };
-      };
+        module = import ./nix/check.nix { inherit self nixpkgs pkgs impermanence; };
+      } // nixpkgs.lib.mapAttrs' (file: _: {
+        name = "sandbox-${nixpkgs.lib.removeSuffix ".nix" file}";
+        value = import (./nix/sandbox/tests + "/${file}") { inherit pkgs nixpak; };
+      }) (builtins.readDir ./nix/sandbox/tests);
     };
 }

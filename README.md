@@ -1,39 +1,29 @@
 # Nixbox
 
-**Update one app on NixOS without updating everything else.**
+**An app store for your own NixOS configuration.**
 
-A window and a command-line tool for people who keep their system in a flake. It
-updates apps that are pinned to their own release, adds new ones from a GitHub
-link, installs whole system updates, and cleans up after them. It edits your
-configuration for you, and only after the result is built and installed.
+Search nixpkgs, install with a click, and decide for every app what it may use:
+the camera, the internet, your folders. Nixbox writes all of it into your flake,
+so your computer stays described by files you can read, commit and undo.
 
-![The Apps page, listing apps with their installed and newest versions](docs/window.png)
+![The Discover page, with apps to install by category](docs/window.png)
 
 ```console
-$ nixbox check
-Available
-claude     2.1.0 -> 2.1.4  (61.2 MB)
-
-Development
-hyperfine  1.20.0  up to date
-
-$ nixbox update claude
+$ nixbox search video editor
+$ nixbox add shotcut
+$ nixbox permissions shotcut --allow Videos --deny network
 ```
 
 ## What it does
 
 | Page | |
 | --- | --- |
-| **Apps** | Shows newer releases with their notes, and the other apps by category. Updates several at once; downloads can be paused, limited, and survive a lost connection or a restart. |
-| **System** | Installs the newest commit of your configuration, merges your uncommitted edits, and prefers a version your CI has already built. |
-| **Security** | Lists known flaws in what you have installed: those used in attacks, and critical ones. |
-| **Sizes** | Shows what every app and its dependencies take, and removes apps. |
-| **Generations** | Shows what changed between system versions and deletes old ones. |
-| **Clean Up** | Frees unused packages, old versions and developer caches. |
+| **Discover** | Finds apps among everything nixpkgs has, on your computer, without evaluating anything. Paste a GitHub link for an app that is not there. |
+| **Apps** | Lists your apps by category. Each has a page with its version, source and permissions. Those with releases of their own update one by one, with release notes and downloads that survive a lost connection. |
+| **Permissions** | Shows which apps may use what, and which run without a sandbox. |
+| **Maintenance** | Installs system updates, lists known security flaws, shows what takes space, and deletes old generations and caches. |
 
-**Add from GitHub** (`+`) takes a project link, finds the Linux release, and has
-Claude Code or Codex write the Nix package. The history lists every change, and
-each one can be undone.
+The history lists every change, and each one can be undone.
 
 ## How it stays safe
 
@@ -44,12 +34,13 @@ each one can be undone.
   every installed package before and after. If anything else differs, it stops.
 - **Uncommitted edits survive.** They are merged, or the update stops and names
   the files that conflict.
-- **AI only writes text.** The assistant gets no tools. Its package may not
+- **AI only writes text.** Installing a terminal program from nixpkgs needs none.
+  For the rest, the assistant gets no tools. Its package may not
   download, import or read files, is checked, built in Nix's build sandbox, and
   shown to you before it is installed.
 - **Windowed apps get a sandbox.** An added app gets only the permissions you
-  saw. Terminal programs run without one, and so does an app you choose to add
-  that way. You are told each time.
+  saw, and you change them with switches. Terminal programs run without one, and so
+  does an app you choose to add that way. You are told each time.
 
 ## Install
 
@@ -100,6 +91,110 @@ Rebuild, then open **Nixbox** or run `nixbox`.
 > [!NOTE]
 > The entry in `nixosConfigurations` is expected to be called like your host. If
 > it is not, set `programs.nixbox.configuration`.
+
+## Install apps from nixpkgs
+
+In the window, search on **Discover** and press Install. In a terminal:
+
+```console
+$ nixbox search markdown editor
+$ nixbox add apostrophe
+```
+
+This writes one small file, `added-apps/<id>/app.json`, and installs the result.
+New versions come with your system updates.
+
+An app with a window runs in [a sandbox](#the-sandbox), unless you add it with
+`--no-sandbox`. With [Claude Code](https://claude.com/claude-code)
+or [Codex](https://github.com/openai/codex) installed, the assistant proposes the
+permissions the app needs and corrects them if it does not start. Otherwise the
+app gets the usual ones. You see them before anything is installed.
+
+## Permissions
+
+An app's page has a switch for each permission. In a terminal:
+
+```console
+$ nixbox permissions                                  # who may use what
+$ nixbox permissions gimp --allow webcam --deny network
+```
+
+A change is built and tried on a hidden screen first, then installed. Restart
+the app to apply it.
+
+## The sandbox
+
+Apps with windows run in a sandbox built on [NixPak](https://github.com/nixpak/nixpak)
+and bubblewrap. It works without any setup: an app sees its own folders and what
+you allow, and nothing else of your home folder, your devices or your screen.
+On compositors that can tell sandboxed apps apart (KDE Plasma, Sway, Hyprland,
+niri, COSMIC), it also cannot capture the screen or read the clipboard in the
+background. GNOME offers that to no app at all.
+
+Nixbox takes the user from your configuration. With several people on one
+computer, name the one who uses the apps: `programs.nixbox.user = "alice";`
+
+Besides the usual permissions there are some that only you can give, never an
+assistant: `host-network`, `discovery`, `secrets`, `accounts`, `u2f` and `kvm`.
+[presets.nix](nix/sandbox/presets.nix) says what each permission really opens.
+
+<details>
+<summary><b>When an app needs more than its permissions</b></summary>
+
+Put a `sandbox.nix` beside its `app.json`. It is joined with what the window
+shows, and Nixbox neither shows nor edits it:
+
+```nix
+{ pkgs, package, config, lib, presets, folders, id }:
+{
+  pathBinding = "file";                     # files named on the command line
+  homeBinds.ro = [ "/Projects" ];           # below the home folder
+  extraPackages = [ pkgs.ffmpeg ];          # programs it may call
+  persist.directories = [ "/.my-app" ];     # data to keep, see below
+}
+```
+
+[default.nix](nix/sandbox/default.nix) describes every argument. One of them,
+`separateUser`, runs an app such as a browser as a system user of its own, so that
+none of your other programs can read its data.
+
+</details>
+
+<details>
+<summary><b>Your own sandbox instead</b></summary>
+
+Name a function that gets the app and its permissions, and returns a package with
+`bin/<id>`:
+
+```nix
+programs.nixbox.addedApps.sandbox =
+  { id, package, command, name, presets, folders, configDir, dataDirs, ... }:
+  mySandbox {
+    inherit package;
+    # run ${package}/bin/${command}, and allow only what is listed
+  };
+```
+
+| Argument | |
+| --- | --- |
+| `presets` | What it may use: `wayland`, `x11`, `gpu`, `audio`, `network`, `portals`, `notifications`, `systray`, `mpris`, `webcam`, `controller`, `bluetooth`, `usb`, and those of `addedApps.permissions` |
+| `folders` | Your folders it may use, such as `Downloads` |
+| `configDir` | Its folder in `~/.config`, or `null` |
+| `dataDirs` | Its other folders, relative to the home folder |
+| `desktopFile` | Only when the package has several desktop entries: which one to show |
+
+Permissions of your own get a switch too, once you describe them:
+`addedApps.permissions.vpn = "the company network";`
+
+The function is what enforces the permissions the window shows. Anything it
+allows beyond them, an app gets without you being told. Before you agree to an
+app, Nixbox starts it once on a hidden screen; `passthru.nixboxTrial = false` on
+the package prevents that.
+
+To have no sandbox at all, set `programs.nixbox.sandbox.enable = false`. Apps with
+windows are then installed only when you say `--no-sandbox`.
+
+</details>
 
 ## Pin an app
 
@@ -160,7 +255,7 @@ Install the package as usual, for example in `environment.systemPackages`.
 | --- | --- | --- |
 | `id` | | Key in the versions file |
 | `name`, `summary` | | Shown to you |
-| `category` | `"Other"` | The heading it is listed under: `"AI"`, `"Development"`, `"Internet"`, `"Media"`, `"Games"`, `"System"` or `"Other"` |
+| `category` | `"Other"` | The heading it is listed under: `"AI"`, `"Development"`, `"Internet"`, `"Media"`, `"Office"`, `"Games"`, `"System"`, `"Terminal"` or `"Other"` |
 | `type` | `"github"` | Where new versions come from, see [below](#where-new-versions-come-from) |
 | `repo` | | `owner/name` on GitHub. Optional for `npm`, where it is used for release notes |
 | `asset` | | Name of the release file, for `github` and `page` |
@@ -190,6 +285,7 @@ Install the package as usual, for example in `environment.systemPackages`.
 | `page` | A file that a web page links to, such as a Python package index | `version`, `hash` |
 | `claude-code` | Claude Code, from Anthropic's server | `version`, and a hexadecimal `sha256` |
 | `chatgpt` | The ChatGPT desktop app | `version`, `hash` |
+| `nixpkgs` | Whatever your nixpkgs has. Only for [apps in a folder](#move-your-own-packages-in) | nothing |
 
 ## Add apps from GitHub
 
@@ -201,41 +297,12 @@ This needs [Claude Code](https://claude.com/claude-code) or
 [Codex](https://github.com/openai/codex), installed and signed in. The app lands
 in `added-apps/<id>/` in your configuration, as files you can read and edit.
 
-Terminal programs work right away. An app with a window needs a sandbox, or your
-word that it may do without.
-
-### With a sandbox
-
-Say once how to make one. The function gets the app and its permissions, and returns a package with
-`bin/<id>`:
-
-```nix
-programs.nixbox.addedApps.sandbox =
-  { id, package, command, name, presets, folders, configDir, dataDirs }:
-  mySandbox {
-    inherit package;
-    # run ${package}/bin/${command}, and allow only what is listed
-  };
-```
-
-| Argument | |
-| --- | --- |
-| `presets` | What it may use: `wayland`, `x11`, `gpu`, `audio`, `network`, `portals`, `notifications`, `systray`, `mpris`, `webcam`, `controller`, `bluetooth`, `usb` |
-| `folders` | Your folders it may use, such as `Downloads` |
-| `configDir` | Its folder in `~/.config`, or `null` |
-| `dataDirs` | Its other folders, relative to the home folder |
-
-[NixPak](https://github.com/nixpak/nixpak) is a good base. For a complete example
-see [`sandboxed-apps/nixpak`](https://github.com/abdulrahman1s/nix-config/tree/master/sandboxed-apps/nixpak).
-
-> [!IMPORTANT]
-> The function is what enforces the permissions the window shows. Anything it
-> allows beyond them, an added app gets without you being told.
+The assistant writes the package. An app with a window runs in
+[a sandbox](#the-sandbox).
 
 ### Without a sandbox
 
-For an app that has to reach all your files, or when you have no sandbox to
-offer. It then runs like any other installed program:
+For an app that has to reach all your files. It then runs like any other installed program:
 
 ```console
 $ nixbox add --no-sandbox https://github.com/owner/project
@@ -307,8 +374,13 @@ app from `programs.nixbox.apps` if it was there.
 | `type` | `"github"` | [Where new versions come from](#where-new-versions-come-from), all but `chatgpt` |
 | `extraFiles` | | More files of the source: with `{ "logo": "assets/logo.png" }`, `package.nix` also takes `extraFiles` and uses `extraFiles.logo`. The pin holds the hash as `logo` |
 | `follow`, `extension`, `page`, `tag`, `pattern`, `listTags`, `allNotes`, `aliases` | | As for [pinned apps](#pin-an-app) |
+| `desktopFile` | | The entry to show, for a package with several |
 | `install` | `true` | `false` when your configuration installs it in its own way, from `pkgs.addedApps`. It is updated all the same |
 | `kernelModule` | `false` | `true` for a kernel module: its update waits for a restart |
+
+An app from nixpkgs has `"type": "nixpkgs"`, and `"attribute"` when the package is
+not called like the folder. It needs no pin. A `package.nix` is only for changes
+to the package, such as `{ mpv }: mpv.override { … }`.
 
 Leave `command` empty for a theme or a library. `package.nix` can also take
 `pin`, the whole pin.
@@ -390,17 +462,17 @@ $ nix run github:abdulrahman1s/nixbox#pin -- packages/apps.json packages/version
 
 ### A home folder that is emptied at boot
 
-Keep `~/.local/state/nixbox`, which holds the history and unfinished
-downloads, and the folders of added apps:
+With [impermanence](https://github.com/nix-community/impermanence), one line
+keeps the history and the data of every app, including apps you install later:
 
 ```nix
-environment.persistence."/persist".users.alice.directories =
-  [ ".local/state/nixbox" ]
-  ++ config.programs.nixbox.addedApps.dataDirectories;
-
-# Deleting an app's settings then deletes the kept copy too.
-programs.nixbox.persistRoot = "/persist";
+programs.nixbox.impermanence.enable = true; # root = "/persist" by default
 ```
+
+It is off by default, and nothing else depends on it. With another tool, keep
+`~/.local/state/nixbox` and the folders in
+`config.programs.nixbox.addedApps.dataDirectories` yourself, and set `persistRoot`
+so that deleting an app's settings also deletes the kept copy.
 
 ## Commands
 
@@ -410,7 +482,9 @@ programs.nixbox.persistRoot = "/persist";
 | `nixbox check` | List apps and newer versions |
 | `nixbox update <app>…` or `--all` | Update apps |
 | `nixbox notes <app>` | What changed since your version |
-| `nixbox add <link>` | Add an app from GitHub; `--no-sandbox` lets it run without one |
+| `nixbox search <words>` | Look for an app in nixpkgs |
+| `nixbox add <app>` | Install an app from nixpkgs or, given a link, from GitHub; `--no-sandbox` lets it run without one |
+| `nixbox permissions [<app>]` | Show what apps may use; `--allow` and `--deny` change it |
 | `nixbox fix <app> "<problem>"` | Have an added app repaired |
 | `nixbox remove <app>` | Take an app out of your configuration |
 | `nixbox system` | Install the system update |
@@ -427,9 +501,10 @@ question. `nixbox <command> --help` lists the rest.
 - **Removing apps:** a simple list entry is removed directly. Anything else is
   worked out by Claude Code or Codex, and has to pass the same check.
 - **What leaves your computer:** requests to GitHub, npm, the Visual Studio
-  Marketplace, pages you name, your binary caches and
-  the US vulnerability database. An assistant gets the release's file list and
-  README when you add an app, and the Nix files that mention an app when you
+  Marketplace, pages you name, your binary caches and the US vulnerability
+  database. The list of packages comes from channels.nixos.org once a week; what
+  you search for stays here. An assistant gets facts about the package, or the
+  release's file list and README, when you add an app, and the Nix files that mention an app when you
   remove one it has to work out.
 
 ## Development
@@ -442,7 +517,8 @@ $ nix build
 | Path | |
 | --- | --- |
 | `nixbox/` | The program. `engine.py` updates apps, `system.py` the system; `*_page.py` and `*_dialog.py` are the window |
-| `nix/module.nix`, `nix/added-apps.nix` | The NixOS module |
+| `nix/module.nix`, `nix/added-apps.nix`, `nix/sandbox.nix` | The NixOS module |
+| `nix/sandbox/` | The sandbox, and its tests |
 | `nix/check.nix`, `nix/example/` | Its check |
 | `tests/` | Unit tests |
 
