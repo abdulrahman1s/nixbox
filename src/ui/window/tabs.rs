@@ -88,6 +88,7 @@ impl Tabs {
         let kinds = adw::InlineViewSwitcher::builder()
             .stack(&self.upkeep)
             .display_mode(adw::InlineViewSwitcherDisplayMode::Labels)
+            .can_shrink(false)
             .halign(gtk::Align::Center)
             .build();
         let bar = gtk::ScrolledWindow::builder()

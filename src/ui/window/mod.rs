@@ -72,7 +72,7 @@ impl Window {
         let widget = adw::ApplicationWindow::builder()
             .application(application)
             .title("Nixbox")
-            .default_width(940)
+            .default_width(1040)
             .default_height(760)
             .width_request(380)
             .height_request(420)

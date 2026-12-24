@@ -93,7 +93,7 @@ impl Window {
             point
         };
         let header = &self.0.frame.header;
-        let narrow = below(860.0);
+        let narrow = below(1030.0);
         let name = adw::WindowTitle::new("Nixbox", "");
         narrow.add_setter(header, "title-widget", Some(&name.to_value()));
 
