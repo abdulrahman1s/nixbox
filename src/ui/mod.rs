@@ -5,6 +5,7 @@
 pub mod app_row;
 pub mod application;
 pub mod dialogs;
+pub mod highlight;
 pub mod limits;
 pub mod pages;
 pub mod release_notes;
@@ -15,6 +16,7 @@ pub mod window;
 
 pub use app_row::*;
 pub use application::*;
+pub use highlight::*;
 pub use limits::*;
 pub use release_notes::*;
 pub use tasks::*;

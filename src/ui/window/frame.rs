@@ -3,6 +3,7 @@
 use adw::prelude::*;
 
 use super::Window;
+use crate::ui::dialogs::HistoryDialog;
 use crate::ui::{Limits, icon_button};
 
 pub(super) struct Frame {
@@ -56,7 +57,7 @@ impl Window {
         let history = header_button(
             "document-open-recent-symbolic",
             "History and undo",
-            move || to.show_history(),
+            move || HistoryDialog::new(&to).present(),
         );
         header.pack_end(&history);
 
@@ -108,6 +109,4 @@ impl Window {
         self.0.widget.add_breakpoint(narrow);
         self.0.widget.add_breakpoint(narrowest);
     }
-
-    fn show_history(&self) {}
 }

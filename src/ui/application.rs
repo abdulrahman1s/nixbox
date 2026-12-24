@@ -50,7 +50,7 @@ fn add_style() {
         return;
     };
     let provider = gtk::CssProvider::new();
-    provider.load_from_string(include_str!("style.css"));
+    provider.load_from_string(include_str!("../../assets/style.css"));
     // Above the user's stylesheet, which carries the whole desktop theme.
     gtk::style_context_add_provider_for_display(
         &display,

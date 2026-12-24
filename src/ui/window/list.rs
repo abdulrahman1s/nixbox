@@ -8,6 +8,7 @@ use gtk::glib;
 use super::Window;
 use crate::changes::apps::check;
 use crate::structures::{App, AppStatus};
+use crate::ui::dialogs::AppDialog;
 use crate::ui::pages::Page;
 use crate::ui::{AppRow, clear, hero, label, page_box, scrolled, text_button};
 use crate::utils::{format_time, human_size, now, plural};
@@ -191,7 +192,7 @@ impl Window {
         listing.connect_row_activated(move |_, row| {
             let chosen = usize::try_from(row.index()).ok();
             if let Some(status) = chosen.and_then(|place| group.get(place)) {
-                to.show_app(status);
+                AppDialog::new(&to, status.clone()).present();
             }
         });
         listing
@@ -229,8 +230,6 @@ impl Window {
         list.update_all.replace(Some(button));
         self.sync_busy();
     }
-
-    fn show_app(&self, _status: &AppStatus) {}
 }
 
 #[cfg(test)]

@@ -7,6 +7,7 @@ use gtk::{gio, glib};
 
 use super::Window;
 use crate::structures::{Confirm, Proposal};
+use crate::ui::highlight::{self, Painter};
 use crate::utils::Error;
 
 /// One that a worker thread waits for.
@@ -120,7 +121,12 @@ pub fn details(title: &str, content: &str) -> gtk::Expander {
         .left_margin(10)
         .right_margin(10)
         .build();
-    text.buffer().set_text(content);
+    let buffer = text.buffer();
+    buffer.set_text(content);
+    if let Some(language) = highlight::guess(content) {
+        let dark = adw::StyleManager::default().is_dark();
+        Painter::new(&buffer, dark).paint(0, content, language);
+    }
     let scrolled = gtk::ScrolledWindow::builder()
         .child(&text)
         .min_content_height(220)
