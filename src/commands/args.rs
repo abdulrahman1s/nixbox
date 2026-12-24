@@ -1,4 +1,5 @@
-use clap::{Args, Parser, Subcommand};
+use clap::error::ErrorKind;
+use clap::{Args, CommandFactory, Parser, Subcommand};
 
 use crate::config::choices;
 use crate::structures::{ASSISTANTS, Assistant, AssistantRequest, EFFORTS};
@@ -36,6 +37,31 @@ pub struct Arguments {
     pub command: Option<Command>,
 }
 
+impl Arguments {
+    /// The arguments of this process. Wrong ones end it.
+    pub fn read() -> Self {
+        Self::try_parse()
+            .and_then(Self::check)
+            .unwrap_or_else(|error| error.exit())
+    }
+
+    fn check(self) -> Result<Self, clap::Error> {
+        if let Some(Command::Update(given)) = &self.command
+            && given.names.is_empty() != given.all
+        {
+            let mut command = Self::command();
+            command.build();
+            let command = command.find_subcommand_mut("update");
+            let text = "name the apps to update, or use --all";
+            return Err(match command {
+                Some(update) => update.error(ErrorKind::ArgumentConflict, text),
+                None => clap::Error::raw(ErrorKind::ArgumentConflict, text),
+            });
+        }
+        Ok(self)
+    }
+}
+
 #[derive(Debug, Subcommand)]
 pub enum Command {
     /// List the apps and their newest versions
@@ -67,7 +93,6 @@ pub enum Command {
 }
 
 #[derive(Debug, Args)]
-#[group(id = "which", required = true, multiple = false, args = ["names", "all"])]
 pub struct UpdateArguments {
     #[arg(value_name = "APP")]
     pub names: Vec<String>,
@@ -235,8 +260,6 @@ pub fn parse_limit(text: &str) -> Result<u64, String> {
 
 #[cfg(test)]
 mod tests {
-    use clap::CommandFactory;
-
     use super::*;
 
     #[test]
@@ -255,7 +278,8 @@ mod tests {
 
     #[test]
     fn what_can_be_written() {
-        let read = |line: &str| Arguments::try_parse_from(line.split(' '));
+        let read =
+            |line: &str| Arguments::try_parse_from(line.split(' ')).and_then(Arguments::check);
         for line in [
             "nixbox",
             "nixbox update a b --lim 2M -y",
