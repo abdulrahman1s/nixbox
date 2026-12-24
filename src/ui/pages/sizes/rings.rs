@@ -9,9 +9,11 @@ use gtk::{gdk, glib, graphene, gsk, pango};
 
 use crate::structures::SizePart;
 use crate::ui::pages::colors::{Slot, slot_color};
-use crate::ui::pages::sizes::slots;
+use crate::ui::pages::sizes::measured::slots;
 use crate::ui::set_spoken;
 use crate::utils::human_size_or;
+
+type Open = Box<dyn Fn(&Arc<SizePart>)>;
 
 const RINGS: usize = 5;
 
@@ -138,7 +140,7 @@ mod imp {
         pub(super) root: RefCell<Option<Arc<SizePart>>>,
         pub(super) slices: RefCell<Vec<Slice>>,
         pub(super) hovered: RefCell<Option<Arc<SizePart>>>,
-        pub(super) on_open: OnceCell<Box<dyn Fn(&Arc<SizePart>)>>,
+        pub(super) on_open: OnceCell<Open>,
         pub(super) on_up: OnceCell<Box<dyn Fn()>>,
     }
 
