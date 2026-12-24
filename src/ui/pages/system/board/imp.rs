@@ -166,6 +166,12 @@ impl ObjectImpl for Board {
 }
 
 impl WidgetImpl for Board {
+    /// What began while the page was hidden moves from now on.
+    fn map(&self) {
+        self.parent_map();
+        self.obj().animate();
+    }
+
     fn request_mode(&self) -> gtk::SizeRequestMode {
         gtk::SizeRequestMode::HeightForWidth
     }

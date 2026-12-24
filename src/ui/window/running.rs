@@ -71,6 +71,7 @@ impl Window {
             glib::ControlFlow::Continue
         });
         self.sync_busy();
+        self.look_for_newer(); // says what restarting means now
         // Closing the window lets the task clean up after itself.
         let hold = self.0.application.hold();
         let to = self.clone();
@@ -90,6 +91,7 @@ impl Window {
         }
         self.0.usage.stop();
         self.sync_busy();
+        self.look_for_newer();
         let background = &self.0.background;
         background.told.set(false);
         let failure = result.as_ref().err().cloned();

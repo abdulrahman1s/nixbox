@@ -53,10 +53,11 @@ impl Board {
 
     /// How much of a package is there; all of it finishes it.
     pub fn update(&self, path: &str, fraction: f64) {
+        let flash = self.is_animated();
         let mut squares = self.imp().squares.borrow_mut();
         if let Some(place) = squares.find(path) {
             if fraction >= 1.0 {
-                squares.finish(place, true);
+                squares.finish(place, flash);
             } else {
                 squares.work(place, fraction);
             }
@@ -133,8 +134,13 @@ impl Board {
         }
     }
 
-    fn animate(&self) {
-        if !self.is_mapped() || !self.settings().is_gtk_enable_animations() {
+    /// Without frames a flash would stay.
+    fn is_animated(&self) -> bool {
+        self.is_mapped() && self.settings().is_gtk_enable_animations()
+    }
+
+    pub(super) fn animate(&self) {
+        if !self.is_animated() {
             self.queue_draw();
         } else if !self.imp().ticking.replace(true) {
             self.add_tick_callback(|board, _| board.tick());
