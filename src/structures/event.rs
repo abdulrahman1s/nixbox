@@ -50,6 +50,8 @@ pub enum Event {
     Inspecting,
     /// The attempt, and how many there can be.
     Thinking(Option<(usize, usize)>),
+    /// This assistant compares what an app may use with what it needs.
+    Comparing(&'static str),
     Trying(Option<(usize, usize)>),
     Proving,
     Asking,

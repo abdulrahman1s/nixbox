@@ -1,3 +1,5 @@
+#[cfg(feature = "app")]
+pub mod answer;
 pub mod app;
 #[cfg(feature = "app")]
 pub mod assistant;
@@ -38,7 +40,11 @@ pub mod security;
 pub mod size;
 #[cfg(feature = "app")]
 pub mod status;
+#[cfg(feature = "app")]
+pub mod suggestion;
 
+#[cfg(feature = "app")]
+pub use answer::*;
 pub use app::*;
 #[cfg(feature = "app")]
 pub use assistant::*;
@@ -79,3 +85,5 @@ pub use security::*;
 pub use size::*;
 #[cfg(feature = "app")]
 pub use status::*;
+#[cfg(feature = "app")]
+pub use suggestion::*;

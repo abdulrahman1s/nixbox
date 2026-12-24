@@ -90,6 +90,13 @@ pub fn find_by_id(id: &str) -> Option<Arc<App>> {
     apps().into_iter().find(|app| app.id == id)
 }
 
+/// The app that a package of nixpkgs already is.
+pub fn find_attribute(attribute: &str) -> Option<Arc<App>> {
+    apps()
+        .into_iter()
+        .find(|app| app.unpinned() && app.attribute == attribute)
+}
+
 #[cfg(test)]
 pub mod tests {
     use std::sync::{Mutex, MutexGuard};
