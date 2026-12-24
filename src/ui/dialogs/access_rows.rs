@@ -86,8 +86,11 @@ impl AccessRows {
         let mut switches = Vec::new();
         for permission in all_permissions(&grants) {
             let why = reasons.get(&(permission.kind, permission.name.clone()));
-            let used = last_used.get(permission.name.as_str()).copied();
-            let row = new_switch(&permission, grants.has(&permission), why, used);
+            let active = grants.has(&permission);
+            // Which of the two network permissions was used is not recorded.
+            let known = active || !permission.name.ends_with("network");
+            let used = last_used.get(permission.name.as_str()).filter(|_| known);
+            let row = new_switch(&permission, active, why, used.copied());
             let on_change = on_change.clone();
             row.connect_active_notify(move |_| on_change());
             if permission.is_sensitive() {
