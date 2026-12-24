@@ -8,45 +8,11 @@ use std::time::Duration;
 use adw::prelude::*;
 use gtk::glib;
 
-use crate::nix::cleanup::{self, CleanupJob, CleanupPhase};
+use crate::nix::cleanup::{self, CleanupJob};
 use crate::structures::CleanupItem;
 use crate::ui::pages::parts::column;
 use crate::ui::{ProgressRow, Shown, Window, clear, hero, page_box, run_in_background, scrolled};
-use crate::utils::{Error, Result, human_size, human_size_or, thousands};
-
-/// The words, how far it is, and whether it can be stopped.
-fn describe(job: &CleanupJob) -> (String, Option<f64>, bool) {
-    if job.stopped() {
-        return ("Stopping…".into(), None, false);
-    }
-    match job.phase() {
-        CleanupPhase::Password => return ("Waiting for your password…".into(), None, false),
-        CleanupPhase::Searching => return ("Finding what is unused…".into(), None, true),
-        CleanupPhase::Folders => return ("Deleting files…".into(), None, false),
-        CleanupPhase::Deleting => (),
-    }
-    let (deleted, total) = (job.deleted(), job.total);
-    let mut parts = vec![if total > 0 {
-        format!("{} of {} packages", thousands(deleted), thousands(total))
-    } else {
-        format!("{} packages deleted", thousands(deleted))
-    }];
-    let freed = job.freed();
-    if freed > 0 {
-        parts.push(format!("{} freed", human_size(freed)));
-    }
-    if total > 0 && deleted >= total {
-        parts.push("finishing…".into());
-    } else if let Some(seconds) = job.seconds_left() {
-        parts.push(match (seconds / 60.0).round_ties_even() {
-            0.0 => "less than a minute left".into(),
-            1.0 => "about 1 minute left".into(),
-            minutes => format!("about {minutes} minutes left"),
-        });
-    }
-    let fraction = (total > 0).then(|| deleted as f64 / total as f64);
-    (parts.join(" · "), fraction, true)
-}
+use crate::utils::{Error, Result, human_size_or};
 
 /// Looks for a `T`, shows it, and cleans.
 pub struct Cleaner<T>(Rc<Inner<T>>);
@@ -188,10 +154,10 @@ impl<T: PartialEq + Send + 'static> Cleaner<T> {
         inner.content.append(&row.root);
         let (watched, shown) = (job.clone(), row);
         let pulse = move || {
-            let (text, fraction, stoppable) = describe(&watched);
+            let now = watched.describe();
             shown.show(&Shown {
-                stoppable,
-                ..Shown::new(&text, fraction)
+                stoppable: now.stoppable,
+                ..Shown::new(&now.text, now.fraction)
             });
         };
         pulse();

@@ -2,7 +2,8 @@ use adw::prelude::*;
 
 use crate::structures::{CacheState, GithubStatus, describe_status};
 use crate::ui::Window;
-use crate::ui::pages::parts::{boxed_list, text_row, web_button};
+use crate::ui::dialogs::{new_fact, new_list};
+use crate::ui::pages::parts::web_button;
 use crate::utils::{first_chars, plural};
 
 /// Which of its rows are open: the commits, the changes.
@@ -40,7 +41,7 @@ fn list_row(title: &str, entries: impl Iterator<Item = (String, String)>) -> adw
         .title(title)
         .build();
     for (name, text) in entries {
-        let entry = text_row(&name, &text);
+        let entry = new_fact(&name, &text);
         entry.set_title_lines(1);
         row.add_row(&entry);
     }
@@ -49,11 +50,11 @@ fn list_row(title: &str, entries: impl Iterator<Item = (String, String)>) -> adw
 
 impl GitHubCard {
     pub fn new(window: &Window, state: &GithubStatus, opened: Opened) -> Self {
-        let root = boxed_list();
+        let root = new_list();
         let mut lists = [None, None];
         if state.tip.is_some() {
             let (title, text) = describe_status(state);
-            let row = text_row(title, &text);
+            let row = new_fact(title, &text);
             row.add_prefix(&mark(state.cache));
             if !state.run.is_empty() {
                 row.add_suffix(&web_button(window, &state.run, "Open"));
@@ -93,7 +94,7 @@ impl GitHubCard {
                 1 => "last night".into(),
                 times => format!("{times} times in a row"),
             };
-            let row = text_row(
+            let row = new_fact(
                 &format!("GitHub's nightly update failed {times}"),
                 "No newer versions arrive until it works again.",
             );
@@ -102,7 +103,7 @@ impl GitHubCard {
             root.append(&row);
         }
         if state.unpushed {
-            let row = text_row(
+            let row = new_fact(
                 "Your configuration has commits that are not on GitHub",
                 "Push or rebase them before the next system update.",
             );

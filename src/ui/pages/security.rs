@@ -10,8 +10,9 @@ use gtk::glib;
 use crate::config::paths;
 use crate::nix::security;
 use crate::structures::{App, Finding, SecurityReport};
+use crate::ui::dialogs::new_fact;
 use crate::ui::pages::Page;
-use crate::ui::pages::parts::{listing, section, text_row, web_button};
+use crate::ui::pages::parts::{listing, section, web_button};
 use crate::ui::{
     Window, clear, hero, label, page_box, paragraph, run_in_background, scrolled, text_button,
 };
@@ -225,7 +226,7 @@ impl SecurityPage {
     }
 
     fn advice_row(&self, advice: Advice) -> adw::ActionRow {
-        let row = text_row(&advice.title, &advice.text);
+        let row = new_fact(&advice.title, &advice.text);
         let window = self.0.window.clone();
         let classes = ["suggested-action"];
         let button = match advice.remedy {
@@ -267,14 +268,14 @@ impl SecurityPage {
         badge.set_valign(gtk::Align::Center);
         row.add_suffix(&badge);
         for flaw in found.flaws.iter().take(SHOWN) {
-            let line = text_row(&format!("{} · {}", flaw.id, flaw.score), &flaw.summary);
+            let line = new_fact(&format!("{} · {}", flaw.id, flaw.score), &flaw.summary);
             line.set_subtitle_lines(4);
             line.add_suffix(&web_button(&self.0.window, &flaw.link(), "Details"));
             row.add_row(&line);
         }
         if found.flaws.len() > SHOWN {
             let more = found.flaws.len() - SHOWN;
-            row.add_row(&text_row(&format!("{more} more"), ""));
+            row.add_row(&new_fact(&format!("{more} more"), ""));
         }
         row
     }

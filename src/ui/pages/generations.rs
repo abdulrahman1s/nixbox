@@ -14,9 +14,10 @@ use crate::config::paths;
 use crate::nix::cleanup::{self, KEEP_GENERATIONS};
 use crate::nix::generations::{self, SystemPaths, Usage};
 use crate::structures::{CleanupItem, CleanupKind, Generation, Proposal, format_ranges};
+use crate::ui::dialogs::new_fact;
 use crate::ui::pages::Page;
 use crate::ui::pages::cleaning::Cleaner;
-use crate::ui::pages::parts::{listing, text_column, text_row};
+use crate::ui::pages::parts::{listing, text_column};
 use crate::ui::{Window, hero, label, paragraph, set_spoken, text_button};
 use crate::utils::{Error, Result, format_day, human_size, plural};
 
@@ -210,7 +211,7 @@ impl GenerationsPage {
             .into_iter()
             .filter(|text| !text.is_empty())
             .collect();
-        let row = text_row(
+        let row = new_fact(
             &format!("{number} · {}", format_day(generation.time)),
             &about.join(" · "),
         );

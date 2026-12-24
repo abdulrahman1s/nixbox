@@ -11,9 +11,10 @@ use gtk::glib::{self, clone};
 use crate::changes::permissions::find_holders;
 use crate::config::registry;
 use crate::structures::{App, AppStatus, PermissionKind};
+use crate::ui::dialogs::new_fact;
 use crate::ui::pages::Page;
 use crate::ui::pages::open::{find_status, open_app};
-use crate::ui::pages::parts::{column, dim_image, listing, section, text_row};
+use crate::ui::pages::parts::{column, dim_image, listing, section};
 use crate::ui::{Window, app_tile, clear, hero, label, page_box, scrolled};
 use crate::utils::{join_some, plural};
 
@@ -88,7 +89,7 @@ impl PermissionsPage {
     }
 
     fn app_row(&self, app: &Arc<App>) -> adw::ActionRow {
-        let row = text_row(&app.name, &app.summary);
+        let row = new_fact(&app.name, &app.summary);
         row.set_activatable(true);
         row.add_prefix(&app_tile(
             app.icon.as_deref().unwrap_or_default(),

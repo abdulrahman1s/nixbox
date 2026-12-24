@@ -2,17 +2,11 @@
 
 use adw::prelude::*;
 
+use crate::ui::dialogs::new_list;
 use crate::ui::{Window, label, text_button};
 
-pub fn boxed_list() -> gtk::ListBox {
-    gtk::ListBox::builder()
-        .selection_mode(gtk::SelectionMode::None)
-        .css_classes(["boxed-list"])
-        .build()
-}
-
 pub fn listing(rows: impl IntoIterator<Item = impl IsA<gtk::Widget>>) -> gtk::ListBox {
-    let list = boxed_list();
+    let list = new_list();
     for row in rows {
         list.append(&row);
     }
@@ -44,15 +38,6 @@ pub fn text_column() -> gtk::Box {
     text.set_hexpand(true);
     text.set_valign(gtk::Align::Center);
     text
-}
-
-/// A row that says something, as plain text.
-pub fn text_row(title: &str, text: &str) -> adw::ActionRow {
-    adw::ActionRow::builder()
-        .use_markup(false)
-        .title(title)
-        .subtitle(text)
-        .build()
 }
 
 pub fn dim_image(icon: &str) -> gtk::Image {
