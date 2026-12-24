@@ -1,7 +1,7 @@
 //! What the user chose, kept for the next time.
 
-use std::fs;
 use std::path::Path;
+use std::{fs, io};
 
 use serde_json::{Map, Value, json};
 
@@ -16,17 +16,15 @@ pub fn load(state: &Path) -> Map<String, Value> {
         .unwrap_or_default()
 }
 
-fn save(state: &Path, changes: &[(&str, Value)]) {
+fn save(state: &Path, changes: &[(&str, Value)]) -> io::Result<()> {
     let mut saved = load(state);
     saved.extend(
         changes
             .iter()
             .map(|(name, value)| ((*name).to_owned(), value.clone())),
     );
-    // Choices for the next time; the program works without them.
-    let _ = fs::create_dir_all(state).and_then(|()| {
-        cache::replace(&state.join("settings.json"), &(js::to_ascii(&saved) + "\n"))
-    });
+    fs::create_dir_all(state)?;
+    cache::replace(&state.join("settings.json"), &(js::to_ascii(&saved) + "\n"))
 }
 
 pub fn processors() -> u64 {
@@ -46,8 +44,8 @@ pub fn load_limits(state: &Path) -> (u64, u64) {
     (number("limit"), number("cores").min(processors()))
 }
 
-pub fn save_limits(state: &Path, limit: u64, cores: u64) {
-    save(state, &[("limit", json!(limit)), ("cores", json!(cores))]);
+pub fn save_limits(state: &Path, limit: u64, cores: u64) -> io::Result<()> {
+    save(state, &[("limit", json!(limit)), ("cores", json!(cores))])
 }
 
 /// Which assistant, model and effort to use: the saved ones, or those asked for.
@@ -61,5 +59,22 @@ pub fn load_choice(state: &Path, asked: &AssistantRequest) -> Option<AssistantCh
 
 pub fn save_choice(state: &Path, chosen: &AssistantChoice) {
     let saved = load(state).get("ai").cloned().unwrap_or_default();
-    save(state, &[("ai", choice::remember(saved, chosen))]);
+    // For the next time; this one works without it.
+    if let Err(error) = save(state, &[("ai", choice::remember(saved, chosen))]) {
+        log::warn!("The assistant could not be saved: {error}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn limits_that_cannot_be_saved() {
+        let folder = tempfile::tempdir().unwrap();
+        assert!(save_limits(&folder.path().join("new"), 1, 0).is_ok());
+        let file = folder.path().join("file");
+        fs::write(&file, "").unwrap();
+        assert!(save_limits(&file, 1, 0).is_err());
+    }
 }

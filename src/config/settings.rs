@@ -9,7 +9,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 
 #[cfg(not(test))]
-pub const FILE: &str = "/etc/nixbox/config.json";
+const FILE: &str = "/etc/nixbox/config.json";
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
