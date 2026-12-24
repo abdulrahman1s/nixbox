@@ -1,7 +1,7 @@
 //! What the pages of apps have in common.
 
 use adw::prelude::*;
-use gtk::{gio, glib};
+use gtk::gio;
 
 use crate::ui::{Window, app_tile, paragraph};
 
@@ -72,9 +72,4 @@ pub fn describe_start(command: &str, next_boot: bool) -> String {
     } else {
         format!("{first}Type {command} in a terminal to use it.")
     }
-}
-
-/// Text for a title that is read as markup.
-pub fn escape(text: &str) -> glib::GString {
-    glib::markup_escape_text(text)
 }

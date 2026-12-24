@@ -10,7 +10,6 @@ use gtk::glib;
 use crate::changes::changer::Change;
 use crate::changes::machine::RealMachine;
 use crate::changes::updater::Updater;
-use crate::config::paths;
 use crate::nix::root::PKEXEC;
 use crate::structures::{Assistant, ChangeResult, Confirm, Event};
 use crate::ui::dialogs::{ChangeProgress, StepTitles};
@@ -156,10 +155,7 @@ impl ChangeDialog {
         on_done: impl FnOnce(T) + 'static,
     ) {
         if self.window.busy() {
-            return self.show_message(
-                "Something else is running",
-                "Wait until the current update is finished, then try again.",
-            );
+            return self.show_busy();
         }
         let progress = ChangeProgress::new(plan.steps, plan.assistant);
         self.set_body(&[progress.root.clone().upcast()]);
@@ -187,7 +183,7 @@ impl ChangeDialog {
         ));
         let updater = Updater::new(
             self.window.repo().into(),
-            paths::state_path(),
+            self.window.state().into(),
             self.window.new_control(),
             Arc::new(RealMachine),
             emit,
@@ -218,10 +214,7 @@ impl ChangeDialog {
         if !begun {
             self.running.replace(None);
             self.dialog.set_can_close(true);
-            self.show_message(
-                "Something else is running",
-                "Wait until the current update is finished, then try again.",
-            );
+            self.show_busy();
         }
     }
 
@@ -261,10 +254,11 @@ impl ChangeDialog {
         self.set_buttons(&buttons);
     }
 
-    fn show_message(self: &Rc<Self>, title: &str, text: &str) {
+    fn show_busy(self: &Rc<Self>) {
+        let hint = "Wait until the current update is finished, then try again.";
         self.set_body(&[
-            paragraph(title, &["title-2"]).upcast(),
-            paragraph(text, &["dim-label"]).upcast(),
+            paragraph("Something else is running", &["title-2"]).upcast(),
+            paragraph(hint, &["dim-label"]).upcast(),
         ]);
         let close = text_button(
             "Close",
