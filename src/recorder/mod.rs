@@ -26,7 +26,7 @@ use crate::{
     database::ActivityDatabase,
     structures::*,
     utils::process::run,
-    utils::{is_match, measure::*, now, regex, time::*},
+    utils::{is_match, measure::*, now, regex},
 };
 use devices::{fetch_app, fetch_devices, fetch_process, fetch_streams};
 use names::{Origin, find_app, find_sandbox};
