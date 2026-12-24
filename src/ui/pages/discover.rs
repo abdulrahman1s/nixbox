@@ -76,8 +76,12 @@ impl DiscoverPage {
             error: RefCell::default(),
             first: RefCell::default(),
         }));
-        page.0.entry.connect_search_changed(page.handler(Self::show));
-        page.0.entry.connect_activate(page.handler(Self::open_first));
+        page.0
+            .entry
+            .connect_search_changed(page.handler(Self::show));
+        page.0
+            .entry
+            .connect_activate(page.handler(Self::open_first));
         page
     }
 
@@ -87,14 +91,6 @@ impl DiscoverPage {
             self.0,
             move |_: &T| act(&Self(page))
         )
-    }
-
-    /// The tab was chosen.
-    pub fn open(&self) {
-        if !self.loaded() {
-            self.load(catalog::fetch);
-        }
-        self.0.entry.grab_focus();
     }
 
     fn load(&self, fetch: fn(&std::path::Path) -> Result<Vec<CatalogPackage>>) {
@@ -118,9 +114,9 @@ impl DiscoverPage {
             }
             Err(error) => {
                 if self.loaded() {
-                    self.0.window.toast(&format!(
-                        "The list of apps could not be refreshed: {error}"
-                    ));
+                    self.0
+                        .window
+                        .toast(&format!("The list of apps could not be refreshed: {error}"));
                 }
                 self.0.error.replace(Some(error));
             }
@@ -129,7 +125,7 @@ impl DiscoverPage {
     }
 
     /// What fits the search, with which ones are installed now.
-    pub fn show(&self) {
+    fn show(&self) {
         let inner = &self.0;
         clear(&inner.content);
         inner.first.take();
@@ -251,6 +247,20 @@ impl Page for DiscoverPage {
 
     fn refresh(&self) {
         self.load(catalog::refresh);
+    }
+
+    fn open(&self) {
+        if !self.loaded() {
+            self.load(catalog::fetch);
+        }
+        self.0.entry.grab_focus();
+    }
+
+    /// Says which ones are installed.
+    fn apps_changed(&self, _shown: bool) {
+        if self.loaded() {
+            self.show();
+        }
     }
 }
 

@@ -11,9 +11,7 @@ use gtk::glib;
 use crate::nix::cleanup::{self, CleanupJob, CleanupPhase};
 use crate::structures::CleanupItem;
 use crate::ui::pages::parts::column;
-use crate::ui::{
-    ProgressRow, Shown, Window, clear, hero, page_box, run_in_background, scrolled,
-};
+use crate::ui::{ProgressRow, Shown, Window, clear, hero, page_box, run_in_background, scrolled};
 use crate::utils::{Error, Result, human_size, human_size_or, thousands};
 
 /// The words, how far it is, and whether it can be stopped.

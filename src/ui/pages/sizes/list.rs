@@ -55,8 +55,7 @@ fn with_row<T>(item: Option<glib::Object>, read: impl FnOnce(&Row) -> T) -> Opti
 }
 
 fn model(rows: Vec<Row>) -> gio::ListStore {
-    let rows: Vec<glib::BoxedAnyObject> =
-        rows.into_iter().map(glib::BoxedAnyObject::new).collect();
+    let rows: Vec<glib::BoxedAnyObject> = rows.into_iter().map(glib::BoxedAnyObject::new).collect();
     let model = gio::ListStore::new::<glib::BoxedAnyObject>();
     model.extend_from_slice(&rows);
     model

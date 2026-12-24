@@ -125,7 +125,11 @@ impl GenerationsPage {
             let chosen = label("", &["app-name", "numbers"]);
             bar.pack_start(&chosen);
             bar.pack_end(&delete);
-            bar.pack_end(&text_button("Clear", &["flat"], act(|page| page.select(&[]))));
+            bar.pack_end(&text_button(
+                "Clear",
+                &["flat"],
+                act(|page| page.select(&[])),
+            ));
             Inner {
                 cleaner: Cleaner::new(window, "Looking at your generations…", find),
                 checks: RefCell::default(),
@@ -304,7 +308,12 @@ impl GenerationsPage {
         };
         let page = self.clone();
         self.0.cleaner.window().dialog(&question, true, move |yes| {
-            if yes && page.0.cleaner.clean(item.clone(), &format!("Deleting {count}")) {
+            if yes
+                && page
+                    .0
+                    .cleaner
+                    .clean(item.clone(), &format!("Deleting {count}"))
+            {
                 page.0.checks.take();
                 page.show_selected();
             }

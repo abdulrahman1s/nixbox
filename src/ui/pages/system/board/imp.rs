@@ -252,7 +252,11 @@ impl Board {
         let quiet = text.with_alpha(text.alpha() * 0.6);
         let after = title.pixel_size().0 + 8;
         let end = board.width() - count.pixel_size().0;
-        for (layout, x, color) in [(title, 0, text), (note, after, &quiet), (count, end, &quiet)] {
+        for (layout, x, color) in [
+            (title, 0, text),
+            (note, after, &quiet),
+            (count, end, &quiet),
+        ] {
             snapshot.save();
             snapshot.translate(&graphene::Point::new(
                 x as f32,

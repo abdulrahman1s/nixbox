@@ -44,7 +44,10 @@ pub fn run() -> ExitCode {
     start_logging("nixbox");
     let result = check_setup(given.command.as_ref()).and_then(|()| {
         registry::register(&paths::repo_path());
-        given.command.as_ref().map_or(Ok(()), run_command)
+        given
+            .command
+            .as_ref()
+            .map_or_else(crate::ui::run, run_command)
     });
     match result {
         Ok(()) => ExitCode::SUCCESS,

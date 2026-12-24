@@ -38,7 +38,7 @@ enum Remedy {
 
 /// Something to do that needs no flaw database.
 #[derive(Clone)]
-pub struct Advice {
+struct Advice {
     title: String,
     text: String,
     remedy: Remedy,
@@ -88,24 +88,11 @@ impl SecurityPage {
         }))
     }
 
-    /// The tab was chosen: check when the last answer is older than a day.
-    pub fn open(&self) {
-        self.0.loaded.set(true);
-        if self
-            .report()
-            .is_some_and(|report| now() - report.checked < DAY)
-        {
-            self.show_report();
-        } else {
-            self.refresh();
-        }
-    }
-
-    pub fn report(&self) -> Option<Rc<SecurityReport>> {
+    fn report(&self) -> Option<Rc<SecurityReport>> {
         self.0.report.borrow().clone()
     }
 
-    pub fn advice(&self) -> Vec<Advice> {
+    fn advice(&self) -> Vec<Advice> {
         let window = &self.0.window;
         let mut found: Vec<Advice> = window
             .statuses()
@@ -158,7 +145,7 @@ impl SecurityPage {
         self.0.window.security_news();
     }
 
-    pub fn show_report(&self) {
+    fn show_report(&self) {
         let inner = &self.0;
         let (advice, report) = (self.advice(), self.report());
         clear(&inner.content);
@@ -166,9 +153,7 @@ impl SecurityPage {
         inner.content.append(&self.head(report.as_deref()));
         if !advice.is_empty() {
             let rows = listing(advice.into_iter().map(|advice| self.advice_row(advice)));
-            inner
-                .content
-                .append(&section("Do this first", &rows, None));
+            inner.content.append(&section("Do this first", &rows, None));
         }
         if let Some(report) = report {
             let rows = |fixed: bool| {
@@ -304,6 +289,19 @@ impl Page for SecurityPage {
         self.0.loaded.get()
     }
 
+    /// Checks when the last answer is older than a day.
+    fn open(&self) {
+        if self.0.loaded.replace(true) {
+            return;
+        }
+        let report = self.report();
+        if report.is_some_and(|report| now() - report.checked < DAY) {
+            self.show_report();
+        } else {
+            self.refresh();
+        }
+    }
+
     fn refresh(&self) {
         if self.0.checking.replace(true) {
             return;
@@ -322,6 +320,19 @@ impl Page for SecurityPage {
         for button in self.0.buttons.borrow().iter() {
             button.set_sensitive(!busy);
         }
+    }
+
+    fn updates_changed(&self) {
+        if self.loaded() {
+            self.show_report();
+        }
+    }
+
+    fn needs_attention(&self) -> bool {
+        let fixable = |found: &Finding| found.attacked() && found.fixed.is_some();
+        self.report()
+            .is_some_and(|report| report.findings.iter().any(fixable))
+            || !self.advice().is_empty()
     }
 }
 

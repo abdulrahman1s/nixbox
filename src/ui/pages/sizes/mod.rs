@@ -486,6 +486,12 @@ impl Page for SizesPage {
             gtk::Orientation::Horizontal
         });
     }
+
+    fn apps_changed(&self, shown: bool) {
+        if shown {
+            self.refresh();
+        }
+    }
 }
 
 #[cfg(test)]
@@ -529,7 +535,10 @@ mod tests {
         let place = found.data.find(&path("one-1.0")).unwrap();
         let rows = found.rows(&Arc::new(found.inside(place)));
         let shown: Vec<(bool, u64)> = rows.iter().map(|row| (row.itself, row.size())).collect();
-        assert_eq!(shown, [(true, 10_000_000), (false, 5_000_000), (false, 4_000_000)]);
+        assert_eq!(
+            shown,
+            [(true, 10_000_000), (false, 5_000_000), (false, 4_000_000)]
+        );
         let names: Vec<String> = found
             .search("o")
             .iter()

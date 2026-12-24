@@ -31,10 +31,8 @@ mod imp {
             let filled = (width * self.share.get().min(1.0) as f32).max(2.0);
             for (length, color) in [(width, track), (filled, slot_color(self.slot.get(), 0.0))] {
                 let area = graphene::Rect::new(0.0, 0.0, length, height);
-                snapshot.push_rounded_clip(&gsk::RoundedRect::from_rect(
-                    area,
-                    (length / 2.0).min(3.0),
-                ));
+                snapshot
+                    .push_rounded_clip(&gsk::RoundedRect::from_rect(area, (length / 2.0).min(3.0)));
                 snapshot.append_color(&color, &area);
                 snapshot.pop();
             }

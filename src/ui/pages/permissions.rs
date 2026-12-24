@@ -159,4 +159,10 @@ impl Page for PermissionsPage {
             content.append(&section("Without a sandbox", &rows, None));
         }
     }
+
+    fn apps_changed(&self, shown: bool) {
+        if shown {
+            self.refresh();
+        }
+    }
 }

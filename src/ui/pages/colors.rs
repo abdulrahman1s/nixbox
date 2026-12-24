@@ -28,7 +28,10 @@ pub fn color(text: &str) -> gdk::RGBA {
 /// The colour, faded towards the background for the outer rings.
 pub fn slot_color(slot: Slot, fade: f32) -> gdk::RGBA {
     let (names, back) = if is_dark() { (DARK, 0.1) } else { (LIGHT, 1.0) };
-    let color = color(slot.and_then(|slot| names.get(slot).copied()).unwrap_or(GREY));
+    let color = color(
+        slot.and_then(|slot| names.get(slot).copied())
+            .unwrap_or(GREY),
+    );
     let mix = |part: f32| part * (1.0 - fade) + back * fade;
     gdk::RGBA::new(
         mix(color.red()),

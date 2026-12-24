@@ -41,7 +41,11 @@ fn describe_duration(seconds: f64) -> String {
     if seconds < 60.0 {
         format!("{seconds:.0} s")
     } else {
-        format!("{:.0} min {:.0} s", (seconds / 60.0).floor(), seconds % 60.0)
+        format!(
+            "{:.0} min {:.0} s",
+            (seconds / 60.0).floor(),
+            seconds % 60.0
+        )
     }
 }
 
@@ -276,7 +280,10 @@ mod tests {
     fn empty_groups_are_left_out() {
         assert!(group_pieces(&[]).is_empty());
         let found = group_pieces(&[piece(5, false)]);
-        assert_eq!(found.iter().map(|group| group.title).collect::<Vec<_>>(), ["Small"]);
+        assert_eq!(
+            found.iter().map(|group| group.title).collect::<Vec<_>>(),
+            ["Small"]
+        );
     }
 
     #[test]
@@ -299,7 +306,10 @@ mod tests {
         square.task.details.unpacked = 5_000_000;
         assert_eq!(
             square.describe(),
-            ["2.0 MB to download from cache.nixos.org", "5.0 MB on the disk"]
+            [
+                "2.0 MB to download from cache.nixos.org",
+                "5.0 MB on the disk"
+            ]
         );
         (square.state, square.fraction) = (PieceState::Working, 0.5);
         assert_eq!(

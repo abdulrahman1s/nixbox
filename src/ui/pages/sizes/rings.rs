@@ -29,7 +29,14 @@ struct Slice {
 
 /// Each ring holds the dependencies of the ring inside it.
 fn lay_out(root: &SizePart) -> Vec<Slice> {
-    fn below(found: &mut Vec<Slice>, part: &SizePart, start: f64, sweep: f64, ring: usize, slots: &[Slot]) {
+    fn below(
+        found: &mut Vec<Slice>,
+        part: &SizePart,
+        start: f64,
+        sweep: f64,
+        ring: usize,
+        slots: &[Slot],
+    ) {
         let mut start = start;
         for (number, child) in part.parts.iter().enumerate() {
             let angle = sweep * child.size as f64 / part.size.max(1) as f64;

@@ -26,9 +26,8 @@ pub struct CleanPage {
 
 /// Old versions can be what holds the removed apps: that space counts once.
 fn total_size(items: &[CleanupItem]) -> u64 {
-    let holds = |item: &&CleanupItem| {
-        matches!(item.what, CleanupKind::Holding | CleanupKind::Generations)
-    };
+    let holds =
+        |item: &&CleanupItem| matches!(item.what, CleanupKind::Holding | CleanupKind::Generations);
     let size = |item: &CleanupItem| item.size.unwrap_or(0);
     let held = items.iter().filter(holds).map(size).max().unwrap_or(0);
     let others = items.iter().filter(|item| !holds(item)).map(size);
@@ -65,7 +64,11 @@ impl CleanPage {
         };
         let disk = disk_space(Path::new("/nix"));
         let about = disk.as_ref().map_or(String::new(), |disk| {
-            format!("{} free of {}", human_size(disk.free), human_size(disk.total))
+            format!(
+                "{} free of {}",
+                human_size(disk.free),
+                human_size(disk.total)
+            )
         });
         content.append(&hero(&title, &about, &[]));
         if let Some(disk) = disk {
@@ -153,15 +156,11 @@ impl CleanPage {
             ("", String::new()),
         );
         let (cleaner, item) = (self.cleaner.clone(), item.clone());
-        self.cleaner.window().dialog(
-            &question,
-            true,
-            move |yes| {
-                if yes {
-                    cleaner.clean(item.clone(), &format!("Cleaning {name}"));
-                }
-            },
-        );
+        self.cleaner.window().dialog(&question, true, move |yes| {
+            if yes {
+                cleaner.clean(item.clone(), &format!("Cleaning {name}"));
+            }
+        });
     }
 }
 
