@@ -16,3 +16,5 @@ mod utils;
 mod ai;
 #[cfg(feature = "app")]
 mod changes;
+#[cfg(feature = "app")]
+mod ui;
