@@ -16,8 +16,8 @@ use crate::config::{SETTINGS, System, registry};
 use crate::nix::binary_cache;
 use crate::structures::{CacheState, Commit, GithubStatus, VersionChange};
 use crate::utils::{
-    Error, Hasher, Result, cache, captures, first_chars, group, http, is_newer, json as js,
-    process, regex, to_hex,
+    Error, Result, cache, captures, first_chars, group, http, is_newer, json as js, process, regex,
+    sha256, to_hex,
 };
 
 const API: &str = "https://api.github.com/repos";
@@ -113,9 +113,7 @@ impl Api for RemoteApi {
 }
 
 fn lock_digest(lock: &[u8]) -> String {
-    let mut hasher = Hasher::new("sha256").expect("a known algorithm");
-    hasher.update(lock);
-    to_hex(&hasher.finalize())
+    to_hex(&sha256(lock))
 }
 
 fn parse_time(stamp: &str) -> i64 {
