@@ -119,6 +119,12 @@ $ nixbox permissions                                  # who may use what
 $ nixbox permissions gimp --allow webcam --deny network
 ```
 
+**Suggest…** asks Claude Code or Codex what the app needs. It marks the switches it
+would change and says why; `nixbox permissions gimp --suggest` does the same in a
+terminal. Nothing changes until you save, and an assistant can never suggest
+giving an app your saved passwords or another of the permissions that
+[only you can give](#the-sandbox).
+
 A change is built and tried on a hidden screen first, then installed. Restart
 the app to apply it.
 
@@ -484,7 +490,7 @@ so that deleting an app's settings also deletes the kept copy.
 | `nixbox notes <app>` | What changed since your version |
 | `nixbox search <words>` | Look for an app in nixpkgs |
 | `nixbox add <app>` | Install an app from nixpkgs or, given a link, from GitHub; `--no-sandbox` lets it run without one |
-| `nixbox permissions [<app>]` | Show what apps may use; `--allow` and `--deny` change it |
+| `nixbox permissions [<app>]` | Show what apps may use; `--allow` and `--deny` change it, `--suggest` asks an assistant |
 | `nixbox fix <app> "<problem>"` | Have an added app repaired |
 | `nixbox remove <app>` | Take an app out of your configuration |
 | `nixbox system` | Install the system update |
@@ -504,8 +510,9 @@ question. `nixbox <command> --help` lists the rest.
   Marketplace, pages you name, your binary caches and the US vulnerability
   database. The list of packages comes from channels.nixos.org once a week; what
   you search for stays here. An assistant gets facts about the package, or the
-  release's file list and README, when you add an app, and the Nix files that mention an app when you
-  remove one it has to work out.
+  release's file list and README, when you add an app; its permissions and
+  `sandbox.nix` when you want suggestions; and the Nix files that mention an app
+  when you remove one it has to work out.
 
 ## Development
 

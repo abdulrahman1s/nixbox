@@ -2,16 +2,18 @@
 
 import shutil
 
-from gi.repository import Adw, Gio, GLib, Gtk
+from gi.repository import Adw, Gio, GLib, GObject, Gtk
 
-from . import engine, permissions
+from . import ai, engine, permissions
 from .change_dialog import ChangeDialog, RemoveDialog
 from .fix import Fixer
 from .fix_dialog import FixDialog
 from .install import Installer
 from .sources import ADDED
+from .suggest import Adviser
 from .widgets import app_tile, clear, label, paragraph, text_button
 
+ASKING = [("thinking", "Look at what it needs")]
 SAVING = [("trying", "Try it with these permissions"), ("building", "Check the whole system"), ("installing", "Install")]
 INSTALLING = [("finding", "Find the package"), ("inspecting", "Download it and look inside"), ("thinking", "Choose its permissions"),
               ("trying", "Start it once in its sandbox"), ("building", "Check the whole system"), ("installing", "Install")]
@@ -40,15 +42,23 @@ class AccessRows(Gtk.Box):
     """A switch for everything an app can be allowed; those that matter to
     privacy are in sight, the others behind a row."""
 
-    def __init__(self, info, on_change):
+    def __init__(self, info, on_change, reasons=None, button=None):
+        """`reasons`: {(kind, name): why} a switch is suggested to change."""
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         self.info, self.switches = info, {}
-        self.append(label("Permissions", ["heading"], margin_start=4))
+        title = Gtk.Box(spacing=8)
+        title.append(label("Permissions", ["heading"], margin_start=4, hexpand=True))
+        if button:
+            title.append(button)
+        self.append(title)
         listing = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, css_classes=["boxed-list"])
         more = Adw.ExpanderRow(title="More", subtitle="Windows, graphics, notifications and the like")
         for one in permissions.known(info):
-            row = Adw.SwitchRow(title=one.title, subtitle=GLib.markup_escape_text(one.text), active=permissions.held(one, info))
-            row.add_prefix(Gtk.Image(icon_name=one.icon))
+            why = (reasons or {}).get((one.kind, one.name))
+            row = Adw.SwitchRow(title=one.title, subtitle=GLib.markup_escape_text(f"Suggested: {why}" if why else one.text), active=permissions.held(one, info))
+            if why:
+                more.set_expanded(more.get_expanded() or not one.sensitive)
+            row.add_prefix(Gtk.Image(icon_name=one.icon, css_classes=["accent"] if why else []))
             row.connect("notify::active", lambda *_: on_change())
             self.switches[one.kind, one.name] = row
             listing.append(row) if one.sensitive else more.add_row(row)
@@ -70,7 +80,7 @@ class AccessRows(Gtk.Box):
 class AppDialog(ChangeDialog):
     def __init__(self, window, status):
         super().__init__(window, status.app.name, SAVING, 700)
-        self.status, self.app, self.access, self.rows = status, status.app, None, None
+        self.status, self.app, self.access, self.rows, self.advice = status, status.app, None, None, None
         self._form()
 
     def _form(self):
@@ -98,7 +108,12 @@ class AppDialog(ChangeDialog):
 
         self.save_button = None
         if app.confined:
-            self.rows = AccessRows(app.info, self._check_form)
+            asking = text_button("Suggest…", self._suggest, ["flat"], sensitive=not self.window.busy,
+                                 tooltip_text="Claude or Codex says what to allow and what to deny") if ai.available() else None
+            self.rows = AccessRows(app.info, self._check_form, self.advice and self.advice.reasons, asking)
+            if self.advice:
+                self.body.append(paragraph(f"{self.advice.summary} " + ("Look through the switches marked “Suggested”. Nothing changes until you save." if self.advice.reasons
+                                                                       else "No changes are suggested."), margin_start=4))
             self.body.append(self.rows)
             if (self.window.repo / ADDED / app.id / "sandbox.nix").exists():
                 self.body.append(paragraph("Its sandbox.nix can allow more than these switches show.", ["dim-label", "caption"], margin_start=4))
@@ -168,8 +183,17 @@ class AppDialog(ChangeDialog):
             self.window.toast(f"{self.app.name} did not start: {error.message}")
         self.close()
 
+    def _suggest(self):
+        self.access, self.steps_given, self.only_asks = self.rows.chosen(), ASKING, True
+        self.run(lambda emit, confirm: Adviser(self.app, self.access, self.window.repo, emit, confirm, control=self.window.new_control(),
+                                               assistant=engine.load_choice()), self._suggested)
+
+    def _suggested(self, advice):
+        self.advice, self.access = advice, advice.access
+        self._form()
+
     def _save(self):
-        self.access = self.rows.chosen()
+        self.access, self.steps_given, self.only_asks = self.rows.chosen(), SAVING, False
         self.run(lambda emit, confirm: Fixer(self.app.id, "", self.access, self.window.repo, emit, confirm, privileged=(engine.PKEXEC,),
                                              control=self.window.new_control()), self._saved)
 
@@ -188,7 +212,7 @@ class PackageDialog(ChangeDialog):
 
     def __init__(self, window, package):
         super().__init__(window, package.name, INSTALLING, 620)
-        self.package, self.sandbox = package, True
+        self.package, self.sandbox, self.advised = package, True, True
         self._form()
 
     def _form(self):
@@ -203,6 +227,10 @@ class PackageDialog(ChangeDialog):
         self.confined = Adw.SwitchRow(title="Sandbox", active=self.sandbox,
                                       subtitle="If it has a window, it gets only the permissions you see before you agree. Terminal programs run without one")
         facts.append(self.confined)
+        self.asked = Adw.SwitchRow(title="Suggest permissions", active=self.advised, visible=bool(ai.available()),
+                                   subtitle="Claude or Codex chooses what this app needs. Otherwise it gets the usual ones; you can change them later")
+        self.confined.bind_property("active", self.asked, "sensitive", GObject.BindingFlags.SYNC_CREATE)
+        facts.append(self.asked)
         self.body.append(facts)
         where = shutil.which(package.command) if package.command else None
         if where:
@@ -210,7 +238,8 @@ class PackageDialog(ChangeDialog):
         self._buttons(text_button("Install", self._install, ["pill", "suggested-action"], sensitive=not self.window.busy))
 
     def _install(self):
-        self.sandbox, assistant = self.confined.get_active(), engine.load_choice() if self.confined.get_active() else None
+        self.sandbox, self.advised = self.confined.get_active(), self.asked.get_active()
+        assistant = engine.load_choice() if self.sandbox and self.advised else None
         self.steps_given = [step for step in INSTALLING if self.sandbox or step[0] not in ("thinking", "trying")]
         self.steps_given = [step for step in self.steps_given if assistant or step[0] != "thinking"]
         self.run(lambda emit, confirm: Installer(self.package.attribute, self.window.repo, emit, confirm, sandbox=self.sandbox, privileged=(engine.PKEXEC,),

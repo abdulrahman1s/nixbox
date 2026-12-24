@@ -374,6 +374,26 @@ def command_remove(args):
         print("Its settings and files are still in:\n" + "\n".join(f"  {folder}  {human_size(size)}" for folder, size in removed.folders))
 
 
+def suggested(app, args):
+    """(allow, deny): the assistant's suggestions, after --allow and --deny."""
+    from . import permissions
+    from .suggest import Adviser
+    try:
+        access = permissions.changed(app.info, args.allow, args.deny)
+    except ValueError as error:
+        sys.exit(f"nixbox: there is no permission called '{error}'; see nixbox permissions {app.id}")
+    advice = change(lambda *given, **options: Adviser(app, access, *given, **options), args)
+    print(f"\n{advice.summary}")
+    for (kind, name), why in advice.reasons.items():
+        print(f"  {'allow' if name in advice.access[kind] else 'deny':<6} {name:<16} {why}")
+    if not advice.reasons:
+        print("No changes are suggested.")
+    elif not agree("Try these permissions?", args.yes):
+        sys.exit("Nothing was changed.")
+    pairs = [(set(advice.access[kind]), set(app.info[kind])) for kind in advice.access]
+    return [name for new, old in pairs for name in sorted(new - old)], [name for new, old in pairs for name in sorted(old - new)]
+
+
 def command_permissions(args):
     from . import permissions
     if not args.name:
@@ -388,7 +408,11 @@ def command_permissions(args):
         sys.exit(f"nixbox: '{args.name}' is not one of the apps in {SETTINGS.addedApps}")
     if not app.confined:
         sys.exit(f"nixbox: {app.name} runs without a sandbox, so it can use everything")
+    if args.suggest:
+        args.allow, args.deny = suggested(app, args)
     if not args.allow and not args.deny:
+        if args.suggest:
+            return
         for one in permissions.known(app.info):
             print(f"{'yes' if permissions.held(one, app.info) else '-':<4} {one.name:<20} {one.text}")
         print(f"\nChange them with: nixbox permissions {app.id} --allow <name> --deny <name>")
@@ -398,7 +422,6 @@ def command_permissions(args):
     except ValueError as error:
         sys.exit(f"nixbox: there is no permission called '{error}'; see nixbox permissions {app.id}")
     from .fix import Fixer
-    args.ai = args.model = args.effort = None
     name, next_boot = change(lambda *given, **options: Fixer(app.id, "", access, *given, **options), args)
     print(f"The permissions of {name} are changed." + (" Restart to apply them." if next_boot else " Close and open it to apply them."))
 
@@ -497,6 +520,7 @@ def main():
     allowing.add_argument("name", metavar="app", nargs="?")
     allowing.add_argument("--allow", action="append", default=[], metavar="NAME", help="for example webcam or Downloads; can be given more than once")
     allowing.add_argument("--deny", action="append", default=[], metavar="NAME")
+    allowing.add_argument("--suggest", action="store_true", help="let Claude or Codex say what to allow and what to deny; you decide")
     allowing.set_defaults(run=command_permissions)
     removing = commands.add_parser("remove", help="remove an installed app")
     removing.add_argument("name", metavar="app")
@@ -510,7 +534,7 @@ def main():
     undoing = commands.add_parser("undo", help="take back an entry of the history")
     undoing.add_argument("number", type=int, nargs="?", default=1, help="its number in the history (default: the newest)")
     undoing.set_defaults(run=command_undo)
-    for command in (adding, removing, fixing):
+    for command in (adding, allowing, removing, fixing):
         command.add_argument("--ai", choices=ai.NAMES, help="which assistant to use")
         command.add_argument("--model", help="its model, e.g. opus; default: automatic")
         command.add_argument("--effort", choices=ai.EFFORTS, help="how long it thinks; default: automatic")
