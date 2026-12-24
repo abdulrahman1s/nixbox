@@ -6,7 +6,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-from nixbox import catalog, engine, install, permissions, sources
+from nixbox import ai, catalog, engine, install, permissions, sources, suggest
 from nixbox.settings import Settings
 
 
@@ -114,6 +114,34 @@ class PermissionsTest(unittest.TestCase):
         with mock.patch.object(engine, "check", return_value=[engine.Status(app, "1.0")]), mock.patch.object(engine, "remember"), redirect_stdout(io.StringIO()) as out:
             cli.command_check(None)
         self.assertEqual((app.unpinned, app.attribute, out.getvalue()), (True, "tool", "Other\ntool  1.0  from nixpkgs\n"))
+
+    def advise(self, *changes):
+        app = sources.added_app("tool", self.INFO)
+        return suggest.checked({"summary": " Fits  now. ", "changes": [{"permission": name, "allow": allow, "reason": "why"} for name, allow in changes]},
+                               app, {kind: self.INFO[kind] for kind in ("presets", "folders")})
+
+    def test_suggestions(self):
+        advice = self.advise(("secrets", False), ("network", True), ("Downloads", False), ("Music", True), ("audio", False), ("nonsense", True), ("wayland", True))
+        self.assertEqual(advice.access, {"presets": ["wayland", "odd", "network"], "folders": ["Music"]})
+        self.assertEqual((set(advice.reasons), advice.summary), ({("presets", "secrets"), ("presets", "network"), ("folders", "Downloads"), ("folders", "Music")}, "Fits now."))
+
+    def test_suggestions_keep_a_window_and_never_add_what_only_the_user_gives(self):
+        self.assertEqual(self.advise(("wayland", False)).reasons, {})
+        self.assertEqual(self.advise(("wayland", False), ("x11", True)).access["presets"], ["secrets", "odd", "x11"])
+        app = sources.added_app("tool", {**self.INFO, "presets": ["wayland"]})
+        answer = {"summary": "", "changes": [{"permission": "secrets", "allow": True, "reason": ""}]}
+        self.assertEqual(suggest.checked(answer, app, {"presets": ["wayland"], "folders": []}).reasons, {})
+
+    def test_the_assistant_only_reads(self):
+        app = sources.added_app("tool", self.INFO)
+        with tempfile.TemporaryDirectory() as folder:
+            adviser = suggest.Adviser(app, {"presets": ["wayland"], "folders": []}, Path(folder), lambda *_a, **_k: None, None, assistant=ai.Choice("claude"))
+            with mock.patch.object(adviser, "_think", return_value={"summary": "s", "changes": []}) as think:
+                self.assertEqual(adviser.run().access, {"presets": ["wayland"], "folders": []})
+            self.assertEqual(list(Path(folder).iterdir()), [])
+        told = think.call_args.args[2]
+        self.assertIn("allowed  wayland", told)
+        self.assertIn("denied   secrets: Saved passwords (only the user)", told)
 
 
 if __name__ == "__main__":

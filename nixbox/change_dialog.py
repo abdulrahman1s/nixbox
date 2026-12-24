@@ -133,6 +133,8 @@ class Thoughts(Gtk.Box):
 class ChangeDialog(Adw.Dialog):
     """Runs a Changer and shows its steps. Closing it cancels."""
 
+    only_asks = False  # what runs now changes nothing
+
     def __init__(self, window, title, steps, height):
         super().__init__(title=title, content_width=580, content_height=height)
         self.window, self.steps_given, self.updater, self.done = window, steps, None, False
@@ -193,6 +195,7 @@ class ChangeDialog(Adw.Dialog):
                 f"The last try did not work, so {assistant} is correcting it (try {attempt} of {details['attempts']})"
             if "thinking" not in self.progress.rows:
                 self.note = f"{assistant} is working out the edit"
+            self.note = details.get("note", self.note)
             self.since = time.monotonic()
             self._tick()
             self.clock = GLib.timeout_add_seconds(1, self._tick)
@@ -247,7 +250,7 @@ class ChangeDialog(Adw.Dialog):
         else:
             self.progress.end(True)
             self.on_done(result)
-        if not isinstance(result, Exception) or "Installed" in str(result):
+        if not self.only_asks and (not isinstance(result, Exception) or "Installed" in str(result)):
             self.window.changed_apps()
 
     def _after_failure(self):
