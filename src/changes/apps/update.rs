@@ -457,7 +457,6 @@ impl Updater {
             other_changes: other_changes(&diff, &updated),
             pending_edits: pending,
             next_boot,
-            diff,
             skipped: self.now().errors(),
         };
         if !confirm(&plan) {

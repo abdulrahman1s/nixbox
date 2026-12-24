@@ -6,7 +6,7 @@ use serde_json::Value;
 
 use crate::changes::apps::answer::check_answer;
 use crate::changes::apps::release::{FoundRelease, fetch_about, fetch_readme};
-use crate::changes::apps::writer::{ALL_PARTS, PackageWriter};
+use crate::changes::apps::writer::ALL_PARTS;
 use crate::changes::changer::{Change, Changer};
 use crate::changes::permissions::edit::{conclude, open_app};
 use crate::changes::pins;

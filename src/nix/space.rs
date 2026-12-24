@@ -5,8 +5,6 @@ use std::process::Command;
 
 use crate::utils::{captures, group, process, regex};
 
-const GIB: u64 = 1 << 30;
-
 /// The space Btrfs guarantees, or None on another file system.
 pub(crate) fn btrfs_free() -> Option<u64> {
     let done =

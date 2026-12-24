@@ -8,6 +8,7 @@ use std::sync::LazyLock;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
+#[cfg(not(test))]
 pub const FILE: &str = "/etc/nixbox/config.json";
 
 #[derive(Debug, Clone, Deserialize)]

@@ -13,7 +13,7 @@ use crate::changes::changer::Changer;
 use crate::changes::updater::Updater;
 use crate::config::registry;
 use crate::structures::{
-    App, AssistantChoice, Event, Grants, Permission, PermissionKind, Suggestion, all_permissions,
+    App, AssistantChoice, Event, Grants, Permission, Suggestion, all_permissions,
 };
 use crate::utils::{Error, Result, collapse_whitespace, first_chars, json as js, process};
 
@@ -207,7 +207,7 @@ mod tests {
         names.sort_unstable();
         assert_eq!(names, ["Downloads", "Music", "network", "secrets"]);
         assert_eq!(
-            advice.reasons[&(PermissionKind::Preset, "network".into())],
+            advice.reasons[&(crate::structures::PermissionKind::Preset, "network".into())],
             "why"
         );
         assert_eq!(advice.summary, "Fits now.");

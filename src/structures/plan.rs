@@ -14,7 +14,6 @@ pub struct UpdatePlan {
     /// The checkout already differed from the system.
     pub pending_edits: bool,
     pub next_boot: bool,
-    pub diff: String,
     /// Why other apps were left out.
     pub skipped: Vec<String>,
 }
