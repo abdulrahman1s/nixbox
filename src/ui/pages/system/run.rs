@@ -16,18 +16,15 @@ use crate::nix::origins::Origins;
 use crate::nix::root::PKEXEC;
 use crate::nix::sizes::{self, SYSTEM};
 use crate::structures::{
-    DownloadEstimate, Event, PackageTask, Progress, Proposal, Step, SystemPlan, Transfer,
-    overall_progress,
+    Event, PackageTask, Progress, Step, SystemPlan, Transfer, overall_progress,
 };
 use crate::ui::pages::Page;
 use crate::ui::pages::system::SystemPage;
 use crate::ui::pages::system::card::Figure;
+use crate::ui::pages::system::questions::{describe_download, describe_plan};
 use crate::ui::pages::system::steps::Stage;
 use crate::ui::{Shown, events_to, run_in_background};
-use crate::utils::{Error, Result, cache, human_size, human_time, lock, plural};
-
-/// Settings and small wrappers are always built here; this is more than those.
-const MANY_BUILDS: usize = 400;
+use crate::utils::{Error, Result, cache, human_time, lock};
 
 /// Name of the saved time that preparing took.
 const PREPARE: &str = "prepare";
@@ -92,56 +89,6 @@ fn describe_duration(seconds: u64) -> String {
     } else {
         format!("{seconds} s")
     }
-}
-
-fn describe_download(needed: DownloadEstimate, limit: u64) -> Proposal {
-    let size = if needed.size > 0 {
-        format!("{} to download", human_size(needed.size))
-    } else {
-        "Everything is already downloaded".into()
-    };
-    let builds = if needed.builds > 0 {
-        format!(", {} packages and settings to build here", needed.builds)
-    } else {
-        String::new()
-    };
-    let mut text = vec![format!("{size}{builds}.")];
-    if needed.builds >= MANY_BUILDS {
-        text.push(
-            "That many can take hours, because GitHub has not built this version yet. \
-             If you wait until it has, your computer only downloads."
-                .into(),
-        );
-    }
-    if needed.size > 0 && limit > 0 {
-        text.push(format!(
-            "The download is limited to {}/s.",
-            human_size(limit)
-        ));
-    }
-    Proposal::new(
-        "Start the system update?".into(),
-        &text,
-        if needed.size > 0 { "Download" } else { "Build" },
-        ("", String::new()),
-    )
-}
-
-fn describe_plan(plan: &SystemPlan) -> Proposal {
-    let mut notes = Vec::new();
-    if plan.next_boot {
-        notes.push("The NVIDIA driver changes, so the update takes effect after a restart.".into());
-    } else if plan.restart {
-        notes.push("It includes a new kernel, so restart afterwards.".into());
-    }
-    let count = plan.changes.len();
-    notes.push(format!("{count} package{} change.", plural(count)));
-    Proposal::new(
-        "Install the system update?".into(),
-        &notes,
-        "Install",
-        ("Changes", plan.changes.join("\n")),
-    )
 }
 
 impl SystemPage {
@@ -372,39 +319,5 @@ impl SystemPage {
             Err(error) => window.show_error(&error, "Update failed"),
         }
         self.refresh();
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn what_is_asked_before_the_download() {
-        let needed = |size, builds| DownloadEstimate { size, builds };
-        let asked = describe_download(needed(2_000_000_000, 500), 1_000_000);
-        assert_eq!(asked.action, "Download");
-        assert!(asked.text.starts_with(
-            "2.0 GB to download, 500 packages and settings to build here.\n\nThat many"
-        ));
-        assert!(asked.text.ends_with("limited to 1.0 MB/s."));
-        let asked = describe_download(needed(0, 0), 1_000_000);
-        assert_eq!(asked.action, "Build");
-        assert_eq!(asked.text, "Everything is already downloaded.");
-    }
-
-    #[test]
-    fn what_is_asked_before_installing() {
-        let plan = SystemPlan {
-            changes: vec!["x: 1 → 2".into()],
-            restart: true,
-            ..SystemPlan::default()
-        };
-        let asked = describe_plan(&plan);
-        assert_eq!(
-            asked.text,
-            "It includes a new kernel, so restart afterwards.\n\n1 package change."
-        );
-        assert_eq!(asked.details, ("Changes".into(), "x: 1 → 2".into()));
     }
 }
