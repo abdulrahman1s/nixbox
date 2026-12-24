@@ -15,6 +15,8 @@ pub mod log;
 pub mod markdown;
 #[cfg(feature = "app")]
 pub mod monitor;
+#[cfg(feature = "app")]
+pub mod pictures;
 pub mod process;
 #[cfg(feature = "app")]
 pub mod running;
@@ -37,6 +39,8 @@ pub use log::*;
 pub use markdown::*;
 #[cfg(feature = "app")]
 pub use monitor::*;
+#[cfg(feature = "app")]
+pub use pictures::*;
 #[cfg(feature = "app")]
 pub use running::*;
 pub use text::*;

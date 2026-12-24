@@ -55,7 +55,7 @@ gtk = { package = "gtk4", version = "0.11", features = ["v4_16"], optional = tru
 # Command line and processes
 clap = { version = "4", features = ["derive"], optional = true }
 ctrlc = { version = "3", features = ["termination"], optional = true }
-rustix = { version = "1", features = ["event", "fs", "process"], optional = true }
+rustix = { version = "1", features = ["event", "fs", "process", "termios"], optional = true }
 tempfile = { version = "3", optional = true }
 
 # Binary caches and the database of Nix
