@@ -7,6 +7,7 @@ mod run;
 mod steps;
 
 use std::cell::{Cell, RefCell};
+use std::path::Path;
 use std::process::Command;
 use std::rc::Rc;
 
@@ -67,9 +68,9 @@ struct Inner {
 }
 
 /// What is installed, and what GitHub offers.
-fn fetch_status(window_repo: &std::path::Path, found: Option<&GithubStatus>) -> SystemStatus {
+fn fetch_status(repo: &Path, found: Option<&GithubStatus>) -> SystemStatus {
     let wanted = found.and_then(|found| found.ready.as_deref().or(found.tip.as_deref()));
-    status::fetch(window_repo, wanted)
+    status::fetch(repo, wanted)
 }
 
 impl SystemPage {

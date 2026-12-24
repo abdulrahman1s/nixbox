@@ -1,6 +1,7 @@
 //! Discover: find an app in nixpkgs and install it.
 
 use std::cell::{Cell, RefCell};
+use std::path::Path;
 use std::rc::Rc;
 
 use adw::prelude::*;
@@ -93,7 +94,7 @@ impl DiscoverPage {
         )
     }
 
-    fn load(&self, fetch: fn(&std::path::Path) -> Result<Vec<CatalogPackage>>) {
+    fn load(&self, fetch: fn(&Path) -> Result<Vec<CatalogPackage>>) {
         if self.0.loading.replace(true) {
             return;
         }

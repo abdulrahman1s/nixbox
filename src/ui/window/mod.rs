@@ -21,7 +21,6 @@ use gtk::{gio, glib};
 use crate::changes::updater::Updater;
 use crate::config::{choices, paths};
 use crate::structures::{AppStatus, SystemStatus};
-use crate::ui::pages::SystemPage;
 use crate::ui::{Program, UsageBar};
 use crate::utils::Control;
 
@@ -139,7 +138,7 @@ impl Window {
 
     /// The system as the system page last saw it.
     pub fn system_status(&self) -> Option<SystemStatus> {
-        self.page::<SystemPage>()?.status()
+        self.0.tabs.system.get()?.status()
     }
 
     pub fn toast(&self, text: &str) {

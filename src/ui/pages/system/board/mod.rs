@@ -19,7 +19,7 @@ use gtk::subclass::prelude::*;
 use gtk::{glib, graphene};
 
 use crate::structures::{Origin, PackageTask};
-use crate::ui::pages::system::board::pieces::{PieceState, clock};
+use crate::ui::pages::system::board::pieces::clock;
 
 pub use legend::legend;
 
@@ -161,6 +161,7 @@ impl Board {
 #[cfg(test)]
 mod tests {
     use super::imp::Squares;
+    use super::pieces::PieceState;
     use super::*;
     use crate::structures::PackageDetails;
 
