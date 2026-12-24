@@ -1,6 +1,6 @@
 { lib, rustPlatform, pkg-config, wrapGAppsHook4, libadwaita, adwaita-icon-theme, sqlite, xz, zstd
 , makeDesktopItem, copyDesktopItems, git, nix, nvd, zsh, jq, btrfs-progs, kmod
-, file, unzip }:
+, swayidle, pipewire, systemd, file, unzip }:
 
 let crate = import ./crate.nix { inherit lib; };
 in
@@ -9,7 +9,7 @@ rustPlatform.buildRustPackage (crate // {
 
   nativeBuildInputs = [ pkg-config wrapGAppsHook4 copyDesktopItems ];
   buildInputs = [ libadwaita sqlite xz zstd ];
-  cargoBuildFlags = [ "--bin=nixbox" "--bin=nixbox-inspect" "--bin=nixbox-try" ];
+  cargoBuildFlags = map (name: "--bin=${name}") [ "nixbox" "nixbox-record" "nixbox-inspect" "nixbox-try" ];
 
   nativeCheckInputs = [ nix git zsh jq file unzip zstd ];
   preCheck = "export HOME=$(mktemp -d)";
@@ -46,6 +46,8 @@ rustPlatform.buildRustPackage (crate // {
   postFixup = ''
     wrapProgram $out/bin/nixbox "''${gappsWrapperArgs[@]}" \
       --suffix PATH : ${lib.makeBinPath [ git nix nvd zsh jq btrfs-progs kmod ]}
+    # As a service it finds nothing else of the system.
+    wrapProgram $out/bin/nixbox-record --prefix PATH : ${lib.makeBinPath [ swayidle pipewire nix systemd ]}
   '';
 
   meta = crate.meta // { mainProgram = "nixbox"; };

@@ -17,6 +17,10 @@ mod ai;
 #[cfg(feature = "app")]
 mod changes;
 #[cfg(feature = "app")]
+pub mod database;
+#[cfg(feature = "app")]
+pub mod recorder;
+#[cfg(feature = "app")]
 pub mod tools;
 #[cfg(feature = "app")]
 mod ui;

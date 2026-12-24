@@ -21,6 +21,7 @@ use crate::utils::{captures, group, regex};
 ///   nixbox system                install the full system update
 ///   nixbox github                new commits, and whether they are built and cached
 ///   nixbox fix <app> "problem"   have an added app repaired
+///   nixbox activity              screen time, resources and permissions used by your apps
 ///   nixbox history               what was changed and when
 ///   nixbox undo 1                take an entry of the history back
 #[derive(Debug, Parser)]
@@ -81,6 +82,8 @@ pub enum Command {
     Remove(RemoveArguments),
     /// Repair an app that was added from GitHub
     Fix(FixArguments),
+    /// Show what apps used: screen time, resources and permissions
+    Activity(ActivityArguments),
     /// List what was updated, added and removed
     History,
     /// Take back an entry of the history
@@ -187,6 +190,16 @@ pub struct UndoArguments {
 }
 
 #[derive(Debug, Args)]
+pub struct ActivityArguments {
+    /// Only this one, with more details
+    #[arg(value_name = "APP")]
+    pub name: Option<String>,
+    /// How many days back, today included
+    #[arg(long, value_name = "N", default_value_t = 7, value_parser = clap::value_parser!(i32).range(1..=3650))]
+    pub days: i32,
+}
+
+#[derive(Debug, Args)]
 pub struct NotesArguments {
     #[arg(value_name = "APP")]
     pub name: String,
@@ -273,6 +286,7 @@ mod tests {
             "nixbox update --all --cores 0",
             "nixbox permissions a --allow x --allow y --deny z",
             "nixbox undo",
+            "nixbox activity --days 30",
         ] {
             assert!(read(line).is_ok(), "{line}");
         }

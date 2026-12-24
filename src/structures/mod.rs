@@ -1,4 +1,6 @@
 #[cfg(feature = "app")]
+pub mod access;
+#[cfg(feature = "app")]
 pub mod answer;
 pub mod app;
 #[cfg(feature = "app")]
@@ -9,6 +11,8 @@ pub mod catalog;
 pub mod cleanup;
 #[cfg(feature = "app")]
 pub mod event;
+#[cfg(feature = "app")]
+pub mod figures;
 #[cfg(feature = "app")]
 pub mod generation;
 #[cfg(feature = "app")]
@@ -21,6 +25,8 @@ pub mod job;
 pub mod load;
 #[cfg(feature = "app")]
 pub mod markdown;
+#[cfg(feature = "app")]
+pub mod metric;
 #[cfg(feature = "app")]
 pub mod origin;
 #[cfg(feature = "app")]
@@ -44,6 +50,8 @@ pub mod status;
 pub mod suggestion;
 
 #[cfg(feature = "app")]
+pub use access::*;
+#[cfg(feature = "app")]
 pub use answer::*;
 pub use app::*;
 #[cfg(feature = "app")]
@@ -54,6 +62,8 @@ pub use catalog::*;
 pub use cleanup::*;
 #[cfg(feature = "app")]
 pub use event::*;
+#[cfg(feature = "app")]
+pub use figures::*;
 #[cfg(feature = "app")]
 pub use generation::*;
 #[cfg(feature = "app")]
@@ -66,6 +76,8 @@ pub use job::*;
 pub use load::*;
 #[cfg(feature = "app")]
 pub use markdown::*;
+#[cfg(feature = "app")]
+pub use metric::*;
 #[cfg(feature = "app")]
 pub use origin::*;
 #[cfg(feature = "app")]

@@ -269,6 +269,9 @@ in
         Slice = "sandboxed.slice";
         KillMode = "mixed";
         TimeoutStopSec = 10;
+        # Read by src/recorder/.
+        IPAccounting = true;
+        IOAccounting = true;
       };
     };
   };
