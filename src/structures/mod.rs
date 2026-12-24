@@ -2,6 +2,8 @@ pub mod app;
 #[cfg(feature = "app")]
 pub mod assistant;
 #[cfg(feature = "app")]
+pub mod catalog;
+#[cfg(feature = "app")]
 pub mod cleanup;
 #[cfg(feature = "app")]
 pub mod event;
@@ -14,9 +16,15 @@ pub mod history;
 #[cfg(feature = "app")]
 pub mod job;
 #[cfg(feature = "app")]
+pub mod load;
+#[cfg(feature = "app")]
+pub mod markdown;
+#[cfg(feature = "app")]
 pub mod origin;
 #[cfg(feature = "app")]
 pub mod package;
+#[cfg(feature = "app")]
+pub mod permission;
 #[cfg(feature = "app")]
 pub mod plan;
 #[cfg(feature = "app")]
@@ -25,6 +33,8 @@ pub mod progress;
 pub mod proposal;
 pub mod release;
 #[cfg(feature = "app")]
+pub mod security;
+#[cfg(feature = "app")]
 pub mod size;
 #[cfg(feature = "app")]
 pub mod status;
@@ -32,6 +42,8 @@ pub mod status;
 pub use app::*;
 #[cfg(feature = "app")]
 pub use assistant::*;
+#[cfg(feature = "app")]
+pub use catalog::*;
 #[cfg(feature = "app")]
 pub use cleanup::*;
 #[cfg(feature = "app")]
@@ -45,9 +57,15 @@ pub use history::*;
 #[cfg(feature = "app")]
 pub use job::*;
 #[cfg(feature = "app")]
+pub use load::*;
+#[cfg(feature = "app")]
+pub use markdown::*;
+#[cfg(feature = "app")]
 pub use origin::*;
 #[cfg(feature = "app")]
 pub use package::*;
+#[cfg(feature = "app")]
+pub use permission::*;
 #[cfg(feature = "app")]
 pub use plan::*;
 #[cfg(feature = "app")]
@@ -55,6 +73,8 @@ pub use progress::*;
 #[cfg(feature = "app")]
 pub use proposal::*;
 pub use release::*;
+#[cfg(feature = "app")]
+pub use security::*;
 #[cfg(feature = "app")]
 pub use size::*;
 #[cfg(feature = "app")]

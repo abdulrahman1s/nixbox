@@ -4,7 +4,7 @@ pub const VERSION_PATTERN: &str = r"\d+(?:\.\d+)+";
 
 /// The numbers of a version, to compare them by. As text without leading
 /// zeros, because some are longer than any number type.
-fn version_key(version: &str) -> Vec<(usize, String)> {
+pub fn version_key(version: &str) -> Vec<(usize, String)> {
     version
         .split(|character: char| !character.is_ascii_digit())
         .filter(|digits| !digits.is_empty())

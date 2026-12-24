@@ -11,6 +11,10 @@ pub mod json;
 #[cfg(feature = "app")]
 pub mod locks;
 pub mod log;
+#[cfg(feature = "app")]
+pub mod markdown;
+#[cfg(feature = "app")]
+pub mod monitor;
 pub mod process;
 #[cfg(feature = "app")]
 pub mod running;
@@ -29,6 +33,10 @@ pub use hash::*;
 #[cfg(feature = "app")]
 pub use locks::*;
 pub use log::*;
+#[cfg(feature = "app")]
+pub use markdown::*;
+#[cfg(feature = "app")]
+pub use monitor::*;
 #[cfg(feature = "app")]
 pub use running::*;
 pub use text::*;
