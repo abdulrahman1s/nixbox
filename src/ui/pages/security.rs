@@ -11,7 +11,7 @@ use crate::config::paths;
 use crate::nix::security;
 use crate::structures::{App, Finding, SecurityReport};
 use crate::ui::pages::Page;
-use crate::ui::pages::parts::{column, listing, section, text_row, web_button};
+use crate::ui::pages::parts::{listing, section, text_row, web_button};
 use crate::ui::{
     Window, clear, hero, label, page_box, paragraph, run_in_background, scrolled, text_button,
 };

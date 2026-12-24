@@ -4,7 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use adw::prelude::*;
-use gtk::glib::clone;
+use gtk::glib::{self, clone};
 
 use crate::config::{paths, registry};
 use crate::nix::catalog;

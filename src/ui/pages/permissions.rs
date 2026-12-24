@@ -6,7 +6,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use adw::prelude::*;
-use gtk::glib::clone;
+use gtk::glib::{self, clone};
 
 use crate::changes::permissions::find_holders;
 use crate::config::registry;

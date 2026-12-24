@@ -149,7 +149,7 @@ impl Measured {
                     format!(
                         "{} apps and tools. Size counts what only that app needs; \
                          With shared adds what other apps need too. Click one to look inside.",
-                        self.data.apps.len()
+                        self.data.nodes.iter().filter(|node| node.app).count()
                     ),
                 );
             }
