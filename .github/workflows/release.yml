@@ -1,0 +1,36 @@
+name: Release
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+# One after the other: the next would release the same commits again.
+concurrency:
+  group: release
+jobs:
+  check:
+    uses: ./.github/workflows/check.yml
+
+  release:
+    needs: check
+    if: github.repository == 'abdulrahman1s/nixbox' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write # the release, its tag and the commit with the changelog
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # all commits since the last release
+      # Without a tag to start from, it would call the first release 1.0.0.
+      - run: |
+          if [ -z "$(git tag --list 'v*')" ]; then
+            echo "::error::No version is tagged yet. Tag the commit to count from: git tag v0.1.0 <commit> && git push origin v0.1.0"
+            exit 1
+          fi
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+      - run: nix shell --inputs-from . nixpkgs#nodejs_26 --command npm ci --prefix .github/release --ignore-scripts --no-audit --no-fund
+      - env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: nix shell --inputs-from . nixpkgs#nodejs_26 --command .github/release/node_modules/.bin/semantic-release
