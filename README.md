@@ -21,6 +21,7 @@ $ nixbox permissions shotcut --allow Videos --deny network
 | **Discover** | Finds apps among everything nixpkgs has, on your computer, without evaluating anything. Paste a GitHub link for an app that is not there. |
 | **Apps** | Lists your apps by category. Each has a page with its version, source and permissions. Those with releases of their own update one by one, with release notes and downloads that survive a lost connection. |
 | **Permissions** | Shows which apps may use what, and which run without a sandbox. |
+| **Activity** | Keeps a history of screen time, processor, memory, internet and disk use, and of when apps used the camera, microphone or screen. Off until you [turn it on](#activity-history). |
 | **Maintenance** | Installs system updates, lists known security flaws, shows what takes space, and deletes old generations and caches. |
 
 The history lists every change, and each one can be undone.
