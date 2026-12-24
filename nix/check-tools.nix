@@ -4,10 +4,13 @@
 let
   try = "${nixbox}/libexec/nixbox-try";
   broken = pkgs.writeShellScript "broken" "echo no such display >&2; exit 3";
+  # A build has no /etc/dbus-1.
+  session = pkgs.writeShellScriptBin "dbus-run-session"
+    "exec ${pkgs.dbus}/bin/dbus-run-session --config-file=${pkgs.dbus}/share/dbus-1/session.conf \"$@\"";
 in
 pkgs.runCommand "nixbox-tools-check"
 {
-  nativeBuildInputs = with pkgs; [ dpkg unzip zip zstd xz squashfsTools binutils file jq sway dbus ];
+  nativeBuildInputs = with pkgs; [ dpkg unzip zip zstd xz squashfsTools binutils file jq sway session ];
 }
 ''
   set -euo pipefail

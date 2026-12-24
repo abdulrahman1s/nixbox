@@ -3,14 +3,15 @@
 use std::fs::{self, Permissions};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::thread::sleep;
 use std::time::Duration;
 
+use super::compositor::{logged, read_log};
 use super::group::Group;
 use super::{INSIDE, Report, WAIT, stopped};
 use crate::config::paths;
-use crate::utils::{Result, process};
+use crate::utils::{Result, last_chars, process};
 
 /// A folder that is gone in the end.
 struct Folder(PathBuf);
@@ -43,19 +44,17 @@ pub fn try_app(program: &Path) -> Result<Report> {
     let runtime = Folder::new("try-", &paths::runtime_path())?;
     let home = Folder::new("try-app-home-", &std::env::temp_dir())?;
     let report = runtime.0.join("report.json");
+    let log = runtime.0.join("session.log");
 
     let mut session = Group::spawn(
-        Command::new("dbus-run-session")
+        logged(Command::new("dbus-run-session"), &log)?
             .arg("--")
             .arg(std::env::current_exe()?)
             .arg(INSIDE)
             .arg(program)
             .arg(&report)
             .env_clear()
-            .envs(environment(&runtime.0, &home.0))
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null()),
+            .envs(environment(&runtime.0, &home.0)),
     )?;
     session.wait(WAIT + Duration::from_secs(30), stopped);
     // It stops the app first, which may take five seconds.
@@ -70,7 +69,10 @@ pub fn try_app(program: &Path) -> Result<Report> {
             .arg("-uz")
             .arg(runtime.0.join("doc")),
     );
-    Ok(found.unwrap_or_default())
+    Ok(found.unwrap_or_else(|| Report {
+        log: last_chars(&read_log(&log), 2000).into(),
+        ..Report::default()
+    }))
 }
 
 fn environment(runtime: &Path, home: &Path) -> Vec<(&'static str, String)> {

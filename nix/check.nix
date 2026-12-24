@@ -95,7 +95,8 @@ pkgs.runCommand "nixbox-module-check" { nativeBuildInputs = [ pkgs.jq self.packa
   grep -q hello-window ${apps.hello-window.trial}
 
   grep -q app-nixbox-hello-window- "$(readlink -f ${recorded.system.build.addedApps.hello-window.installed}/bin/hello-window)"
-  ! grep -q app-nixbox- "$(readlink -f ${usual.system.build.addedApps.hello-window.installed}/bin/hello-window)"
+  # Not with "!", which bash lets pass.
+  if grep -q app-nixbox- "$(readlink -f ${usual.system.build.addedApps.hello-window.installed}/bin/hello-window)"; then exit 1; fi
   jq -e '.activity | .keepDays == 30 and .apps["hello-window"].name == "hello" and (.apps["hello-window"].package | startswith("/nix/store/"))
     and (.apps["hello-window"].data | index(".config/hello-window") != null) and (.apps | has("hello-tool"))' ${recorded.environment.etc."nixbox/config.json".source}
 
@@ -115,7 +116,7 @@ pkgs.runCommand "nixbox-module-check" { nativeBuildInputs = [ pkgs.jq self.packa
   grep -q '(secrets): Hello Changed$' holders
   grep -q '(wayland): Hello, Hello Changed$' holders
   grep -q '^Without a sandbox, .*: Hello, Hello, Hello$' holders
-  nixbox permissions hello-changed | grep -E '^yes +secrets +saved passwords$'
+  nixbox permissions hello-changed | grep -E '^yes +secrets +Saved passwords$'
   nixbox history
   touch $out
 ''
