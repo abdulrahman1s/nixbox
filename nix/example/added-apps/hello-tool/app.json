@@ -1,0 +1,5 @@
+{
+  "name": "Hello", "summary": "Says hello", "kind": "cli", "command": "hello", "icon": "",
+  "repo": "example/hello-tool", "tag": "v{v}", "asset": "hello-tool.tar.gz", "pattern": "\\d+", "listTags": false,
+  "presets": [], "folders": [], "configDir": "hello-tool", "dataDirs": [".local/share/hello-tool"]
+}

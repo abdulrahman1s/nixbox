@@ -1,0 +1,124 @@
+{
+  "flake": "/nonexistent",
+  "pins": "local/versions.json",
+  "sharedPins": "shared/versions.json",
+  "sandbox": true,
+  "system": {
+    "branch": "main",
+    "cache": "https://cache.example.org",
+    "cacheDigest": "ci/flake-lock-hash",
+    "cacheWorkflow": "build-cache.yml",
+    "updateWorkflow": "update-nix-packages.yml"
+  },
+  "apps": [
+    {
+      "type": "claude-code",
+      "id": "claude",
+      "name": "Claude Code",
+      "summary": "Coding agent for the terminal",
+      "package": "claude-code",
+      "aliases": [
+        "claude-code"
+      ],
+      "repo": "anthropics/claude-code"
+    },
+    {
+      "id": "codex",
+      "name": "Codex",
+      "summary": "OpenAI's coding agent for the terminal",
+      "repo": "openai/codex",
+      "tag": "rust-v{v}",
+      "asset": "codex-package-x86_64-unknown-linux-musl.tar.gz"
+    },
+    {
+      "id": "brave-origin",
+      "name": "Brave Origin",
+      "summary": "Web browser",
+      "icon": "brave-origin",
+      "aliases": [
+        "brave"
+      ],
+      "repo": "brave/brave-browser",
+      "allNotes": false,
+      "asset": "brave-origin_{v}_amd64.deb"
+    },
+    {
+      "id": "sklauncher",
+      "name": "SKlauncher",
+      "summary": "Minecraft launcher",
+      "icon": "applications-games",
+      "aliases": [
+        "minecraft"
+      ],
+      "repo": "sklauncher/binaries",
+      "asset": "SKlauncher-{v}-x86_64.AppImage",
+      "pattern": "4\\.\\d+\\.\\d+"
+    },
+    {
+      "id": "mangodisk",
+      "name": "MangoDisk",
+      "summary": "Disk space analyser",
+      "icon": "MangoDisk",
+      "repo": "harry0703/MangoDisk",
+      "asset": "MangoDisk-{v}-linux-x64.deb"
+    },
+    {
+      "type": "chatgpt",
+      "id": "chatgpt",
+      "name": "ChatGPT",
+      "summary": "ChatGPT desktop app",
+      "hidden": true
+    },
+    {
+      "id": "happier",
+      "name": "Happier",
+      "summary": "Agent sessions on the phone",
+      "pins": "local",
+      "repo": "happier-dev/happier",
+      "tag": "cli-v{v}",
+      "asset": "happier-v{v}-linux-x64.tar.gz",
+      "listTags": true
+    },
+    {
+      "id": "wireview-linux",
+      "name": "WireView Pro II",
+      "summary": "GPU power monitor",
+      "pins": "local",
+      "icon": "wireview-linux",
+      "aliases": [
+        "wireview"
+      ],
+      "repo": "emaspa/wireview-linux",
+      "asset": "wireview-linux-{v}-linux-x64.tar.gz",
+      "extraFiles": {
+        "iconHash": "packaging/icons/hicolor/128x128/apps/wireview-linux.png",
+        "firmwareHash": "WireView2/Firmware/TG-WV-PRO2-FW.hex"
+      }
+    },
+    {
+      "type": "npm",
+      "id": "chrome-devtools-mcp",
+      "name": "Chrome DevTools MCP",
+      "summary": "Browser control for agents",
+      "pins": "local",
+      "repo": "ChromeDevTools/chrome-devtools-mcp",
+      "tag": "chrome-devtools-mcp-v{v}"
+    },
+    {
+      "id": "photocraft",
+      "name": "PhotoCraft",
+      "summary": "Photo editor",
+      "icon": "ai.storyteller.photocraft",
+      "repo": "storytold/photocraft",
+      "asset": "photocraft-{v}-linux-x86_64.tar.gz"
+    },
+    {
+      "id": "filmcraft",
+      "name": "FilmCraft",
+      "summary": "Video editor",
+      "icon": "ai.storyteller.filmcraft",
+      "repo": "storytold/filmcraft",
+      "asset": "filmcraft-{v}-linux-x86_64.tar.gz"
+    }
+  ]
+}
