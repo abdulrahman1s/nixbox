@@ -144,3 +144,43 @@ fn waits_for_boot(current: &Path, system: &Path, modules: bool) -> Result<bool> 
     Ok(resolve(&current.join("kernel-modules"))
         != resolve(Path::new("/run/current-system/kernel-modules")))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Whether to wait when these parts of the system differ.
+    fn ask(changed: &[&str], modules: bool) -> Result<bool> {
+        let folder = tempfile::tempdir()?;
+        for system in ["old", "new"] {
+            std::fs::create_dir(folder.path().join(system))?;
+            for part in ["kernel", "kernel-modules"] {
+                let version = if changed.contains(&part) {
+                    system
+                } else {
+                    "same"
+                };
+                let file = folder.path().join(format!("{part}-{version}"));
+                std::fs::write(&file, "")?;
+                std::os::unix::fs::symlink(file, folder.path().join(system).join(part))?;
+            }
+        }
+        waits_for_boot(
+            &folder.path().join("old"),
+            &folder.path().join("new"),
+            modules,
+        )
+    }
+
+    #[test]
+    fn a_kernel_module_waits_for_a_restart() {
+        assert!(ask(&["kernel-modules"], true).unwrap());
+        for (changed, modules) in [
+            (&["kernel-modules"][..], false),
+            (&["kernel", "kernel-modules"], true),
+        ] {
+            let error = ask(changed, modules).unwrap_err();
+            assert!(error.to_string().contains("system update first"));
+        }
+    }
+}

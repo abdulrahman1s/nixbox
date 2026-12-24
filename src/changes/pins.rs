@@ -13,7 +13,7 @@ use crate::config::registry;
 use crate::structures::App;
 use crate::utils::{Error, Pins, Result, json as js, process, read_json};
 
-const INSTALLED: &str = "etc/nixbox/installed.json";
+pub(super) const INSTALLED: &str = "etc/nixbox/installed.json";
 
 /// What to pin apps to, None to take one out.
 pub type NewPins = Vec<(Arc<App>, Option<Value>)>;
