@@ -1,5 +1,5 @@
 # programs.nixbox: installs the program and tells it about this
-# configuration, through /etc/nixbox/config.json (nixbox/settings.py).
+# configuration, through /etc/nixbox/config.json (src/config/settings.rs).
 { config, lib, pkgs, ... }:
 
 let

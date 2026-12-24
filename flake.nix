@@ -26,9 +26,17 @@
         pin = pkgs.callPackage ./nix/pin.nix { };
       };
 
+      devShells.${system}.default = pkgs.mkShell {
+        # What the package is built and tested with.
+        inputsFrom = [ self.packages.${system}.default ];
+        packages = with pkgs; [ cargo rustc clippy rustfmt rust-analyzer actionlint jq git zsh nvd file unzip zstd ];
+        RUST_SRC_PATH = pkgs.rustPlatform.rustLibSrc;
+      };
+
       checks.${system} = {
         # Building the package runs the unit tests.
         package = self.packages.${system}.default;
+        pin = self.packages.${system}.pin;
         module = import ./nix/check.nix { inherit self nixpkgs pkgs impermanence; };
       } // nixpkgs.lib.mapAttrs' (file: _: {
         name = "sandbox-${nixpkgs.lib.removeSuffix ".nix" file}";

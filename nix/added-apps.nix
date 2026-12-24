@@ -3,7 +3,7 @@
 # Every folder in `addedApps.directory` is one app: `app.json` says where it
 # comes from and what it may access, `package.nix` how to install the release
 # file. The version is in the `pins` file. Both files are written by
-# nixbox/add.py, which also checks them, and can be edited by hand.
+# src/changes/apps/, which also checks them, and can be edited by hand.
 #
 # An app of `"type": "nixpkgs"` has no pin: its version is the one of the
 # system's nixpkgs. Its package.nix is optional, for changes to the package.
@@ -32,7 +32,7 @@ let
 
   fromNixpkgs = id: (describe id).type or "github" == "nixpkgs";
 
-  # The release file, as nixbox/sources.py pins it.
+  # The release file, as src/sources/ pins it.
   sourceOf = pkgs: id:
     let
       app = describe id;
@@ -115,17 +115,17 @@ let
       # because a build can reach neither the home folder nor the network.
       inspect = pkgs.runCommand "${id}-contents"
         {
-          nativeBuildInputs = with pkgs; [ dpkg unzip zstd xz squashfsTools binutils file python3 ];
+          nativeBuildInputs = with pkgs; [ dpkg unzip zstd xz squashfsTools binutils file ];
         }
-        "python3 ${./inspect_release.py} ${src} > $out";
+        "${cfg.package}/libexec/nixbox-inspect ${src} > $out";
 
       # Starts the app in its sandbox on a hidden screen, before the user has
       # agreed to its permissions: without sound, camera or devices.
       trial = if !confined || !((sandboxed app.presets).nixboxTrial or true) then pkgs.writeText "${id}-no-trial" "" else
       pkgs.writeShellScript "${id}-trial" ''
         export PATH=${lib.makeBinPath [ pkgs.sway pkgs.bash pkgs.dbus pkgs.systemd pkgs.coreutils ]}:/run/wrappers/bin
-        export TRY_PYTHON=${pkgs.python3}/bin/python3 TRY_DATA_DIRS=${pkgs.xdg-desktop-portal}/share
-        exec ${pkgs.python3}/bin/python3 -I ${./try_app.py} \
+        export TRY_DATA_DIRS=${pkgs.xdg-desktop-portal}/share
+        exec ${cfg.package}/libexec/nixbox-try \
           ${sandboxed (lib.subtractLists [ "audio" "webcam" "usb" "bluetooth" "controller" ] app.presets)}/bin/${id}
       '';
 
@@ -202,7 +202,7 @@ in
     (lib.mkIf cfg.enable {
       nixpkgs.overlays = [ (final: _: { addedApps = lib.genAttrs packageIds (packageOf final); }) ];
       environment.systemPackages = map (app: app.installed) (lib.filter (app: app.install) (lib.attrValues apps));
-      # For nixbox/add.py: added apps by step.
+      # For src/changes/apps/writer.rs: added apps by step.
       system.build.addedApps = apps;
     })
   ];
