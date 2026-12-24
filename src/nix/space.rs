@@ -3,15 +3,20 @@
 use std::path::Path;
 use std::process::Command;
 
-use crate::util::process;
-use crate::util::text::{captures, group, regex};
+use crate::utils::{captures, group, process, regex};
 
 const GIB: u64 = 1 << 30;
 
 /// The space Btrfs guarantees, or None on another file system.
 pub(crate) fn btrfs_free() -> Option<u64> {
-    let done = process::run(Command::new("btrfs").args(["filesystem", "usage", "-b", "/nix"])).ok()?;
-    group(&captures(regex!(r"Free \(estimated\):.*\(min: (\d+)\)"), &done.out)?, 1).parse().ok()
+    let done =
+        process::run(Command::new("btrfs").args(["filesystem", "usage", "-b", "/nix"])).ok()?;
+    group(
+        &captures(regex!(r"Free \(estimated\):.*\(min: (\d+)\)"), &done.out)?,
+        1,
+    )
+    .parse()
+    .ok()
 }
 
 /// Free bytes of the file system that holds a path.

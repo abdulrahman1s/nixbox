@@ -4,15 +4,14 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
 
-use crate::apps::app::App;
-use crate::apps::release::{Release, SourceError};
-use crate::changes::outcome::{Outcome, failed};
+use crate::changes::changer;
+use crate::changes::system::update::SystemUpdate;
+use crate::changes::system::{github, status};
 use crate::changes::updater::Updater;
 use crate::config::paths::PROFILE;
-use crate::nix::control::{Control, Trouble};
 use crate::nix::space::{btrfs_free, free_space};
-use crate::util::files::resolved;
-use crate::util::process;
+use crate::structures::{App, PackageListing, Release};
+use crate::utils::{Control, Error, Result, process, resolve};
 
 /// What to build, and how.
 #[derive(Default)]
@@ -35,83 +34,113 @@ pub trait Machine: Send + Sync {
 
     /// Whether less is free than `df` and Btrfs should say.
     fn short_of_space(&self, (free, guaranteed): (u64, u64)) -> bool {
-        free_space(Path::new("/nix")).is_some_and(|now| now < free) || btrfs_free().is_some_and(|now| now < guaranteed)
+        free_space(Path::new("/nix")).is_some_and(|now| now < free)
+            || btrfs_free().is_some_and(|now| now < guaranteed)
     }
 
-    fn latest(&self, app: &App) -> Result<String, SourceError> {
+    fn latest(&self, app: &App) -> Result<String> {
         app.latest()
     }
 
-    fn resolve(&self, app: &App, version: &str) -> Result<Release, SourceError> {
+    fn resolve(&self, app: &App, version: &str) -> Result<Release> {
         app.resolve(version)
     }
 
-    fn download(&self, updater: &Updater, app: &Arc<App>, release: &Release, control: &Control) -> Result<(), Trouble> {
+    fn download(
+        &self,
+        updater: &Updater,
+        app: &Arc<App>,
+        release: &Release,
+        control: &Control,
+    ) -> Result<()> {
         updater.download(app, release, control)
     }
 
     /// The store path of the system that `tree` describes.
-    fn evaluate(&self, updater: &Updater, tree: &Path) -> Outcome<String> {
+    fn evaluate(&self, updater: &Updater, tree: &Path) -> Result<String> {
         updater.evaluate(tree)
     }
 
-    fn build(&self, updater: &Updater, tree: &Path, link: &Path, build: Build) -> Outcome<(bool, String)> {
+    fn build(
+        &self,
+        updater: &Updater,
+        tree: &Path,
+        link: &Path,
+        build: Build,
+    ) -> Result<(bool, String)> {
         updater.build(tree, link, build)
     }
 
     fn diff(&self, system: &Path) -> String {
         let mut command = Command::new("nvd");
-        command.args(["--color", "never", "diff"]).arg(resolved(&self.profile())).arg(system);
+        command
+            .args(["--color", "never", "diff"])
+            .arg(resolve(&self.profile()))
+            .arg(system);
         process::run(&mut command).map_or(String::new(), |done| done.out)
     }
 
-    fn next_boot(&self, system: &Path, modules: bool) -> Outcome<bool> {
-        waits_for_boot(&resolved(&self.profile()), system, modules)
+    fn next_boot(&self, system: &Path, modules: bool) -> Result<bool> {
+        waits_for_boot(&resolve(&self.profile()), system, modules)
     }
 
-    fn install(&self, updater: &Updater, system: &Path, next_boot: bool) -> Outcome<bool> {
+    fn install(&self, updater: &Updater, system: &Path, next_boot: bool) -> Result<bool> {
         updater.install(system, next_boot)
     }
 
     /// Whether a system can only start with the next boot (system.rs).
     fn must_wait(&self, system: &Path) -> bool {
-        crate::changes::system::status::must_wait(system)
+        status::needs_reboot(system)
     }
 
     /// The Git address of the configuration on GitHub.
-    fn address(&self, repo: &Path) -> Outcome<String> {
+    fn address(&self, repo: &Path) -> Result<String> {
         // HTTPS: an SSH address may wait for a security key.
-        Ok(format!("https://github.com/{}.git", crate::changes::github::repo_name(repo)?))
+        Ok(format!(
+            "https://github.com/{}.git",
+            github::repo_name(repo)?
+        ))
     }
 
     /// Everything a system update downloads; the derivation of the new system.
-    fn fetch_system(&self, upgrade: &crate::changes::system::Upgrade, tree: &Path, ask: bool) -> Outcome<Option<String>> {
+    fn fetch_system(
+        &self,
+        upgrade: &SystemUpdate,
+        tree: &Path,
+        ask: bool,
+    ) -> Result<Option<String>> {
         upgrade.fetch(tree, ask)
     }
 
     /// Every installed package (change.rs).
-    fn packages(&self, updater: &Updater, tree: &Path) -> Outcome<crate::changes::change::Listing> {
-        crate::changes::change::packages(updater, tree)
+    fn packages(&self, updater: &Updater, tree: &Path) -> Result<PackageListing> {
+        changer::fetch_packages(updater, tree)
     }
 }
 
 /// This computer.
-pub struct Real;
+pub struct RealMachine;
 
-impl Machine for Real {}
+impl Machine for RealMachine {}
 
 /// Whether the build must wait for a restart. A small change must never carry a
 /// system upgrade along. `modules`: it updates a kernel module, which waits for
 /// a restart.
-fn waits_for_boot(current: &Path, system: &Path, modules: bool) -> Outcome<bool> {
-    let differs = |part: &&str| resolved(&system.join(part)) != resolved(&current.join(part));
-    let changed: Vec<&str> = ["kernel", "kernel-modules"].into_iter().filter(differs).collect();
+fn waits_for_boot(current: &Path, system: &Path, modules: bool) -> Result<bool> {
+    let differs = |part: &&str| resolve(&system.join(part)) != resolve(&current.join(part));
+    let changed: Vec<&str> = ["kernel", "kernel-modules"]
+        .into_iter()
+        .filter(differs)
+        .collect();
     if modules && changed == ["kernel-modules"] {
         return Ok(true);
     }
     if !changed.is_empty() {
-        return Err(failed("Your configuration already holds a newer system that is not installed; run the system update first"));
+        return Err(Error::new(
+            "Your configuration already holds a newer system that is not installed; run the system update first",
+        ));
     }
     // Installed for the next boot already, e.g. a new NVIDIA driver.
-    Ok(resolved(&current.join("kernel-modules")) != resolved(Path::new("/run/current-system/kernel-modules")))
+    Ok(resolve(&current.join("kernel-modules"))
+        != resolve(Path::new("/run/current-system/kernel-modules")))
 }

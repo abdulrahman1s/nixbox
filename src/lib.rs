@@ -1,16 +1,18 @@
 //! An app store for a NixOS configuration.
 
-#![cfg_attr(not(feature = "app"), allow(dead_code, reason = "the window and the command line use the rest"))]
+#![cfg_attr(
+    not(feature = "app"),
+    allow(dead_code, reason = "the window and the command line use the rest")
+)]
 
-mod apps;
+pub mod commands;
 mod config;
-mod util;
-
-pub use apps::pin;
+mod nix;
+mod sources;
+mod structures;
+mod utils;
 
 #[cfg(feature = "app")]
 mod ai;
 #[cfg(feature = "app")]
 mod changes;
-#[cfg(feature = "app")]
-mod nix;

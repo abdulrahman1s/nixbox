@@ -6,28 +6,25 @@ use std::process::{ChildStdin, Stdio};
 use std::sync::Mutex;
 use std::time::Instant;
 
-use crate::nix::cleanup::leftovers::empty_folder;
-use crate::nix::cleanup::{BIN, Item, What, old_generations};
-use crate::nix::generations;
-use crate::nix::generations::Place;
+use crate::nix::cleanup::leftovers;
+use crate::nix::cleanup::scan::{self, BIN};
+use crate::nix::generations::{self, SystemPaths};
 use crate::nix::root::{DISMISSED, PKEXEC, REFUSED, ROOT_ENV};
 use crate::nix::space::free_space;
-use crate::util::files::resolved;
-use crate::util::locks::hold;
-use crate::util::process;
-use crate::util::process::lines;
+use crate::structures::{CleanupItem, CleanupKind};
+use crate::utils::{lock, process, resolve};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Phase {
+pub enum CleanupPhase {
     Password,
     Searching,
     Deleting,
     Folders,
 }
 
-struct Going {
+struct JobState {
     deleted: u64,
-    phase: Phase,
+    phase: CleanupPhase,
     /// When the first package was deleted.
     started: Option<Instant>,
     stopped: bool,
@@ -36,57 +33,68 @@ struct Going {
 }
 
 /// A running cleanup: how far it is, and a way to stop it.
-pub struct Job {
+pub struct CleanupJob {
     /// Packages there are to delete, 0 when that is not known.
     pub total: u64,
     before: u64,
-    going: Mutex<Going>,
+    going: Mutex<JobState>,
 }
 
-fn free() -> u64 {
+fn free_store_space() -> u64 {
     free_space(Path::new("/nix")).unwrap_or(0)
 }
 
-impl Job {
+impl CleanupJob {
     pub fn new(total: u64) -> Self {
-        Job { total, before: free(), going: Mutex::new(Going { deleted: 0, phase: Phase::Password, started: None, stopped: false, input: None }) }
+        Self {
+            total,
+            before: free_store_space(),
+            going: Mutex::new(JobState {
+                deleted: 0,
+                phase: CleanupPhase::Password,
+                started: None,
+                stopped: false,
+                input: None,
+            }),
+        }
     }
 
     pub fn freed(&self) -> u64 {
-        free().saturating_sub(self.before)
+        free_store_space().saturating_sub(self.before)
     }
 
     pub fn deleted(&self) -> u64 {
-        hold(&self.going).deleted
+        lock(&self.going).deleted
     }
 
-    pub fn phase(&self) -> Phase {
-        hold(&self.going).phase
+    pub fn phase(&self) -> CleanupPhase {
+        lock(&self.going).phase
     }
 
     pub fn stopped(&self) -> bool {
-        hold(&self.going).stopped
+        lock(&self.going).stopped
     }
 
     pub fn seconds_left(&self) -> Option<f64> {
-        let going = hold(&self.going);
+        let going = lock(&self.going);
         let time = going.started?.elapsed().as_secs_f64();
-        (self.total > 0 && time >= 5.0).then(|| self.total.saturating_sub(going.deleted) as f64 * time / going.deleted as f64)
+        (self.total > 0 && time >= 5.0)
+            .then(|| self.total.saturating_sub(going.deleted) as f64 * time / going.deleted as f64)
     }
 
     fn read(&self, line: &str) {
-        let mut going = hold(&self.going);
+        let mut going = lock(&self.going);
         if line.starts_with("deleting '") {
             going.started.get_or_insert_with(Instant::now);
             going.deleted += 1;
-            going.phase = Phase::Deleting;
-        } else if going.phase != Phase::Deleting {
-            going.phase = Phase::Searching;
+            going.phase = CleanupPhase::Deleting;
+        } else if going.phase != CleanupPhase::Deleting {
+            going.phase = CleanupPhase::Searching;
         }
     }
 
     pub fn stop(&self) {
-        let mut going = hold(&self.going);
+        let mut going = lock(&self.going);
         going.stopped = true;
         going.input = None;
     }
@@ -120,69 +128,126 @@ stoppable "$bin/nix-store" --gc
 "#;
 
 /// Runs a script as root; false when the password prompt was closed.
-type Runner<'a> = &'a dyn Fn(&Job, &str, &[String]) -> Result<bool, String>;
+type Runner<'a> = &'a dyn Fn(&CleanupJob, &str, &[String]) -> Result<bool, String>;
 
-fn privileged(job: &Job, script: &str, words: &[String]) -> Result<bool, String> {
+fn run_as_root(job: &CleanupJob, script: &str, words: &[String]) -> Result<bool, String> {
     let command: Vec<&str> = std::iter::once(PKEXEC).chain(ROOT_ENV).collect();
     run_script(job, &command, BIN, script, words)
 }
 
-fn run_script(job: &Job, command: &[&str], bin: &str, script: &str, words: &[String]) -> Result<bool, String> {
+fn run_script(
+    job: &CleanupJob,
+    command: &[&str],
+    bin: &str,
+    script: &str,
+    words: &[String],
+) -> Result<bool, String> {
     let mut command = process::command(command);
-    command.arg(format!("{bin}/bash")).args(["-c", &format!("set -eu{STOPPABLE}{script}"), "clean", bin]).args(words);
-    let started = command.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn();
-    let mut child = started.map_err(|error| format!("Nothing was cleaned, because the password step failed: {error}"))?;
+    command
+        .arg(format!("{bin}/bash"))
+        .args(["-c", &format!("set -eu{STOPPABLE}{script}"), "clean", bin])
+        .args(words);
+    let started = command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn();
+    let mut child = started.map_err(|error| {
+        format!("Nothing was cleaned, because the password step failed: {error}")
+    })?;
     {
-        let mut going = hold(&job.going);
+        let mut going = lock(&job.going);
         let input = child.stdin.take();
         going.input = input.filter(|_| !going.stopped);
     }
     let mut last: VecDeque<String> = VecDeque::new();
-    for line in child.stderr.take().into_iter().flat_map(lines) {
+    for line in child.stderr.take().into_iter().flat_map(process::lines) {
         job.read(&line);
         last.push_back(line);
         if last.len() > 20 {
             last.pop_front();
         }
     }
-    let code = child.wait().map(process::code).map_err(|error| error.to_string())?;
+    let code = child
+        .wait()
+        .map(process::exit_code)
+        .map_err(|error| error.to_string())?;
     let text = Vec::from(last).join("\n").trim().to_owned();
     match code {
         DISMISSED => Ok(false),
         _ if job.stopped() => Ok(true),
         0 => Ok(true),
-        REFUSED => Err(format!("Nothing was cleaned, because the password step failed: {}", if text.is_empty() { "no reason given" } else { &text })),
-        _ => Err(if text.is_empty() { "the command failed".into() } else { text }),
+        REFUSED => Err(format!(
+            "Nothing was cleaned, because the password step failed: {}",
+            if text.is_empty() {
+                "no reason given"
+            } else {
+                &text
+            }
+        )),
+        _ => Err(if text.is_empty() {
+            "the command failed".into()
+        } else {
+            text
+        }),
     }
 }
 
 /// Clean one item. The bytes that came free, or None when not authorised.
-pub fn clean(item: &Item, job: &Job) -> Result<Option<u64>, String> {
-    clean_with(item, job, &Place::default(), &privileged)
+pub fn clean(item: &CleanupItem, job: &CleanupJob) -> Result<Option<u64>, String> {
+    clean_with(item, job, &SystemPaths::default(), &run_as_root)
 }
 
-fn clean_with(item: &Item, job: &Job, place: &Place, run: Runner) -> Result<Option<u64>, String> {
+fn clean_with(
+    item: &CleanupItem,
+    job: &CleanupJob,
+    place: &SystemPaths,
+    run: Runner,
+) -> Result<Option<u64>, String> {
     // Exactly the versions shown, as long as they are still unused.
     let free: Vec<u32> = match item.what {
-        What::Versions => generations::listed(place).iter().filter(|generation| generation.free()).map(|generation| generation.number).collect(),
-        What::Generations => old_generations(place),
-        What::Holding => {
+        CleanupKind::Versions => generations::list(place)
+            .iter()
+            .filter(|generation| generation.free())
+            .map(|generation| generation.number)
+            .collect(),
+        CleanupKind::Generations => scan::find_old_generations(place),
+        CleanupKind::Holding => {
             let used = place.used();
-            place.versions().into_iter().filter(|(_, link)| !used.contains(&resolved(link))).map(|(number, _)| number).collect()
+            place
+                .versions()
+                .into_iter()
+                .filter(|(_, link)| !used.contains(&resolve(link)))
+                .map(|(number, _)| number)
+                .collect()
         }
         _ => Vec::new(),
     };
-    let still: Vec<String> = item.versions.iter().filter(|number| free.contains(number)).map(u32::to_string).collect();
+    let still: Vec<String> = item
+        .versions
+        .iter()
+        .filter(|number| free.contains(number))
+        .map(u32::to_string)
+        .collect();
     let done = match item.what {
-        What::Versions if still.is_empty() => return Err("These generations are in use or already gone. Nothing was deleted.".into()),
-        What::Versions | What::Generations | What::Holding if !still.is_empty() => run(job, REMOVE_GENERATIONS, &still)?,
+        CleanupKind::Versions if still.is_empty() => {
+            return Err(
+                "These generations are in use or already gone. Nothing was deleted.".into(),
+            );
+        }
+        CleanupKind::Versions | CleanupKind::Generations | CleanupKind::Holding
+            if !still.is_empty() =>
+        {
+            run(job, REMOVE_GENERATIONS, &still)?
+        }
         // The space of a removed app can be held by nothing but the store.
-        What::Store | What::Holding => run(job, COLLECT, &[])?,
-        What::Versions | What::Generations => true,
-        What::NixCache | What::Dev | What::Own => {
-            hold(&job.going).phase = Phase::Folders;
+        CleanupKind::Store | CleanupKind::Holding => run(job, COLLECT, &[])?,
+        CleanupKind::Versions | CleanupKind::Generations => true,
+        CleanupKind::NixCache | CleanupKind::Dev | CleanupKind::Own => {
+            lock(&job.going).phase = CleanupPhase::Folders;
             for folder in &item.folders {
-                empty_folder(folder).map_err(|error| format!("{}: {error}", folder.display()))?;
+                leftovers::empty_folder(folder)
+                    .map_err(|error| format!("{}: {error}", folder.display()))?;
             }
             true
         }
@@ -194,40 +259,45 @@ fn clean_with(item: &Item, job: &Job, place: &Place, run: Runner) -> Result<Opti
 mod tests {
     use std::cell::RefCell;
     use std::fs;
-    use std::os::unix::fs::PermissionsExt;
-    use std::os::unix::fs::symlink;
+    use std::os::unix::fs::{PermissionsExt, symlink};
     use std::time::Duration;
 
     use super::*;
-    use crate::nix::cleanup::tests::home;
-    use crate::nix::generations::tests as other;
-    use crate::util::process::which;
 
     #[test]
     fn only_versions_still_free_are_deleted() {
-        let case = other::Case::new();
-        let mut item = Item::new(What::Versions, "", "", "");
+        let case = generations::tests::Case::new();
+        let mut item = CleanupItem::new(CleanupKind::Versions, "", "", "");
         item.versions = vec![1, 3, 77];
         let ran = RefCell::new(Vec::new());
-        let run = |_: &Job, script: &str, words: &[String]| {
-            ran.borrow_mut().push((script == REMOVE_GENERATIONS, words.to_vec()));
+        let run = |_: &CleanupJob, script: &str, words: &[String]| {
+            ran.borrow_mut()
+                .push((script == REMOVE_GENERATIONS, words.to_vec()));
             Ok(true)
         };
         let place = case.place("v3", "v10");
-        clean_with(&item, &Job::new(0), &place, &run).unwrap();
+        clean_with(&item, &CleanupJob::new(0), &place, &run).unwrap();
         item.versions = vec![3, 10];
-        assert!(clean_with(&item, &Job::new(0), &place, &run).is_err());
+        assert!(clean_with(&item, &CleanupJob::new(0), &place, &run).is_err());
         assert_eq!(*ran.borrow(), [(true, vec!["1".to_owned()])]);
     }
 
     /// Clean the store with a stand-in for nix-store and without root.
-    fn run_as_user(tool: &str, stop: bool) -> (Job, Result<bool, String>) {
+    fn run_as_user(tool: &str, stop: bool) -> (CleanupJob, Result<bool, String>) {
         let tools = tempfile::tempdir().unwrap();
-        let bash = which("bash").unwrap();
-        fs::write(tools.path().join("nix-store"), format!("#!{}\n{tool}\n", bash.display())).unwrap();
-        fs::set_permissions(tools.path().join("nix-store"), fs::Permissions::from_mode(0o755)).unwrap();
+        let bash = process::which("bash").unwrap();
+        fs::write(
+            tools.path().join("nix-store"),
+            format!("#!{}\n{tool}\n", bash.display()),
+        )
+        .unwrap();
+        fs::set_permissions(
+            tools.path().join("nix-store"),
+            fs::Permissions::from_mode(0o755),
+        )
+        .unwrap();
         symlink(&bash, tools.path().join("bash")).unwrap();
-        let (env, job) = (which("env").unwrap(), Job::new(3));
+        let (env, job) = (process::which("env").unwrap(), CleanupJob::new(3));
         let result = std::thread::scope(|scope| {
             if stop {
                 scope.spawn(|| {
@@ -235,21 +305,34 @@ mod tests {
                     job.stop();
                 });
             }
-            run_script(&job, &[&env.to_string_lossy()], &tools.path().to_string_lossy(), COLLECT, &[])
+            run_script(
+                &job,
+                &[&env.to_string_lossy()],
+                &tools.path().to_string_lossy(),
+                COLLECT,
+                &[],
+            )
         });
         (job, result)
     }
 
     #[test]
     fn progress() {
-        let (job, result) = run_as_user("echo 'finding garbage collector roots...' >&2; echo \"deleting '/nix/store/a'\" >&2; echo \"deleting '/nix/store/b'\" >&2", false);
-        assert_eq!((job.deleted(), job.phase(), result), (2, Phase::Deleting, Ok(true)));
+        let (job, result) = run_as_user(
+            "echo 'finding garbage collector roots...' >&2; echo \"deleting '/nix/store/a'\" >&2; echo \"deleting '/nix/store/b'\" >&2",
+            false,
+        );
+        assert_eq!(
+            (job.deleted(), job.phase(), result),
+            (2, CleanupPhase::Deleting, Ok(true))
+        );
     }
 
     #[test]
     fn stopping() {
         let start = Instant::now();
-        let (job, result) = run_as_user("echo \"deleting '/nix/store/a'\" >&2; exec sleep 20", true);
+        let (job, result) =
+            run_as_user("echo \"deleting '/nix/store/a'\" >&2; exec sleep 20", true);
         assert!(start.elapsed() < Duration::from_secs(5));
         assert_eq!((job.deleted(), result), (1, Ok(true)));
     }
@@ -259,7 +342,12 @@ mod tests {
         // A closed prompt is a no; anything else that fails is said aloud.
         assert_eq!(run_as_user("exit 126", false).1, Ok(false));
         for code in [127, 1] {
-            assert!(run_as_user(&format!("echo must be setuid root >&2; exit {code}"), false).1.unwrap_err().contains("setuid"));
+            assert!(
+                run_as_user(&format!("echo must be setuid root >&2; exit {code}"), false)
+                    .1
+                    .unwrap_err()
+                    .contains("setuid")
+            );
         }
         assert_eq!(PKEXEC, "/run/wrappers/bin/pkexec");
     }

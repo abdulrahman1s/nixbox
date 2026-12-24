@@ -37,7 +37,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings {
+        Self {
             flake: String::new(),
             configuration: "default".into(),
             pins: "nixbox/versions.json".into(),
@@ -68,19 +68,25 @@ pub struct System {
 impl Settings {
     /// What a further preset allows, None for one the sandbox does not have.
     pub fn permission(&self, name: &str) -> Option<&str> {
-        self.permissions.get(name).map(|text| text.as_str().unwrap_or_default())
+        self.permissions
+            .get(name)
+            .map(|text| text.as_str().unwrap_or_default())
     }
 }
 
 /// Tests never read the settings of the computer they run on.
 #[cfg(test)]
 fn load() -> Settings {
-    serde_json::from_str(include_str!("../../tests/config.json")).expect("the settings of the tests")
+    serde_json::from_str(include_str!("../../tests/config.json"))
+        .expect("the settings of the tests")
 }
 
 #[cfg(not(test))]
 fn load() -> Settings {
-    let file = std::env::var("NIXBOX_CONFIG").ok().filter(|file| !file.is_empty()).unwrap_or_else(|| FILE.into());
+    let file = std::env::var("NIXBOX_CONFIG")
+        .ok()
+        .filter(|file| !file.is_empty())
+        .unwrap_or_else(|| FILE.into());
     let text = match std::fs::read_to_string(&file) {
         Ok(text) => text,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Settings::default(),
@@ -91,7 +97,7 @@ fn load() -> Settings {
 
 #[cfg(not(test))]
 fn stop(file: &str, reason: &str) -> ! {
-    eprintln!("nixbox: {file} cannot be used: {reason}");
+    log::error!("{file} cannot be used: {reason}");
     std::process::exit(1)
 }
 
@@ -103,8 +109,16 @@ mod tests {
 
     #[test]
     fn everything_can_be_left_out() {
-        let settings: Settings = serde_json::from_str("{\"sharedPins\": null, \"of a newer module\": 1}").unwrap();
-        assert_eq!((settings.configuration.as_str(), settings.pins.as_str(), settings.sandbox), ("default", "nixbox/versions.json", false));
+        let settings: Settings =
+            serde_json::from_str("{\"sharedPins\": null, \"of a newer module\": 1}").unwrap();
+        assert_eq!(
+            (
+                settings.configuration.as_str(),
+                settings.pins.as_str(),
+                settings.sandbox
+            ),
+            ("default", "nixbox/versions.json", false)
+        );
         assert!(settings.system.is_none() && settings.persist_root.is_none());
     }
 }
