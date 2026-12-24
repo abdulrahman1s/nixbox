@@ -3,7 +3,7 @@
 
 use std::fs;
 use std::io::{BufReader, Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use fancy_regex::Regex;
@@ -176,7 +176,16 @@ fn read_list(from: impl Read) -> Result<Vec<CatalogPackage>> {
     }
 }
 
-fn is_fresh(file: &Path) -> bool {
+fn saved_file(state: &Path) -> PathBuf {
+    state.join("cache/nixpkgs.json.gz")
+}
+
+/// Whether there is a list that need not be fetched again.
+pub fn is_fresh(state: &Path) -> bool {
+    is_recent(&saved_file(state))
+}
+
+fn is_recent(file: &Path) -> bool {
     let time = file.metadata().and_then(|about| about.modified());
     time.is_ok_and(|time| time.elapsed().is_ok_and(|age| age < AGE))
 }
@@ -205,15 +214,15 @@ fn download() -> Result<Vec<CatalogPackage>> {
 /// The packages, from the last time when that is recent or all there is.
 /// Getting the list anew takes about ten seconds.
 pub fn fetch(state: &Path) -> Result<Vec<CatalogPackage>> {
-    fetch_with(&state.join("cache/nixpkgs.json.gz"), is_fresh, download)
+    fetch_with(&saved_file(state), is_recent, download)
 }
 
 fn fetch_with(
     file: &Path,
-    is_fresh: impl Fn(&Path) -> bool,
+    is_recent: impl Fn(&Path) -> bool,
     download: impl Fn() -> Result<Vec<CatalogPackage>>,
 ) -> Result<Vec<CatalogPackage>> {
-    if is_fresh(file)
+    if is_recent(file)
         && let Some(packages) = read_saved(file)
     {
         return Ok(packages);
@@ -400,13 +409,13 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let file = folder.path().join("cache/nixpkgs.json.gz");
         let offline = || Err(unreachable());
-        assert!(fetch_with(&file, is_fresh, offline).is_err());
+        assert!(fetch_with(&file, is_recent, offline).is_err());
         let list = [package("a", "é", "")];
         assert_eq!(
-            fetch_with(&file, is_fresh, || Ok(list.to_vec())).unwrap(),
+            fetch_with(&file, is_recent, || Ok(list.to_vec())).unwrap(),
             list
         );
-        assert!(is_fresh(&file));
+        assert!(is_recent(&file));
         assert_eq!(fetch_with(&file, |_| false, offline).unwrap(), list);
     }
 }
