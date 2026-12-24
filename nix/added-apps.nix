@@ -107,7 +107,7 @@ let
       installed =
         assert lib.assertMsg (lib.elem (app.category or "Other") (import ./categories.nix))
           "${cfg.addedApps.directory}/${id}/app.json: category must be one of ${toString (import ./categories.nix)}";
-        assert lib.assertMsg (fromNixpkgs id || package.pname == id) "${cfg.addedApps.directory}/${id}: pname must be \"${id}\"";
+        assert lib.assertMsg (fromNixpkgs id || lib.getName package == id) "${cfg.addedApps.directory}/${id}: the package must be called \"${id}\" (pname), not \"${lib.getName package}\"";
         if confined then sandboxed app.presets
         else package;
 
