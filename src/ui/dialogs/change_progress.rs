@@ -54,7 +54,9 @@ impl ChangeProgress {
             }
             Event::Thinking(attempt) => return self.think(self.describe_thinking(*attempt)),
             Event::Comparing(name) => {
-                return self.think(format!("{name} compares what it may use with what it needs"));
+                return self.think(format!(
+                    "{name} compares what it may use with what it needs"
+                ));
             }
             Event::Downloading(_, progress) => {
                 let total = progress.total.filter(|total| *total > 0);

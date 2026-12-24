@@ -24,6 +24,8 @@ const ADDING: StepTitles = &[
 /// Adds an app from its GitHub page.
 pub struct AddDialog {
     base: Rc<ChangeDialog>,
+    /// It stays as it was filled in, for another try.
+    form: Vec<gtk::Widget>,
     link: adw::EntryRow,
     sandbox: adw::SwitchRow,
     writer: Option<Rc<WriterRows>>,
@@ -32,25 +34,47 @@ pub struct AddDialog {
 
 impl AddDialog {
     pub fn new(window: &Window, link: &str) -> Rc<Self> {
-        let this = Rc::new(Self {
+        let about = "Paste the link of a GitHub project. Its newest Linux release is downloaded, packaged and tried out before anything is installed.";
+        let entry = adw::EntryRow::builder()
+            .title("GitHub link")
+            .text(link)
+            .build();
+        let sandbox = adw::SwitchRow::builder()
+            .title("Sandbox")
+            .subtitle("Without it, an app with a window can read all your files")
+            .active(true)
+            .build();
+        let rows = new_list();
+        rows.append(&entry);
+        rows.append(&sandbox);
+        let mut form: Vec<gtk::Widget> = vec![paragraph(about, &[]).upcast(), rows.upcast()];
+        let writer = WriterRows::new("Written by");
+        form.extend(writer.iter().map(|writer| writer.root.clone().upcast()));
+        let hint = if writer.is_some() {
+            "In the sandbox, you see what they may use before you agree. Terminal programs are not sandboxed. Only add projects you trust."
+        } else {
+            "This needs Claude Code or Codex to write the package, and neither is installed."
+        };
+        form.push(paragraph(hint, &["dim-label", "caption"]).upcast());
+
+        let this = Rc::new_cyclic(|this| Self {
             base: ChangeDialog::new(window, "Add an App", 680),
-            link: adw::EntryRow::builder()
-                .title("GitHub link")
-                .text(link)
-                .build(),
-            sandbox: adw::SwitchRow::builder()
-                .title("Sandbox")
-                .subtitle("Without it, an app with a window can read all your files")
-                .active(true)
-                .build(),
-            writer: WriterRows::new("Written by"),
-            add: text_button("Add", &["pill", "suggested-action"], || ()),
+            form,
+            link: entry,
+            sandbox,
+            writer,
+            add: text_button(
+                "Add",
+                &["pill", "suggested-action"],
+                weakly(this, Self::start),
+            ),
         });
-        let (check, start) = (weakly(&this, Self::check_link), weakly(&this, Self::start));
+        let (check, start) = (
+            weakly(&Rc::downgrade(&this), Self::check_link),
+            weakly(&Rc::downgrade(&this), Self::start),
+        );
         this.link.connect_changed(move |_| check());
         this.link.connect_entry_activated(move |_| start());
-        let start = weakly(&this, Self::start);
-        this.add.connect_clicked(move |_| start());
         this.show_form();
         if link.is_empty() {
             this.paste_link();
@@ -63,27 +87,7 @@ impl AddDialog {
     }
 
     fn show_form(self: &Rc<Self>) {
-        let about = "Paste the link of a GitHub project. Its newest Linux release is downloaded, packaged and tried out before anything is installed.";
-        let listing = new_list();
-        for row in [self.link.upcast_ref(), self.sandbox.upcast_ref::<gtk::Widget>()] {
-            row.unparent_from_list();
-            listing.append(row);
-        }
-        self.base.set_body(&[
-            paragraph(about, &[]).upcast_ref(),
-            listing.upcast_ref(),
-        ]);
-        if let Some(writer) = &self.writer {
-            self.base.body.append(&writer.root);
-        }
-        let hint = if self.writer.is_some() {
-            "In the sandbox, you see what they may use before you agree. Terminal programs are not sandboxed. Only add projects you trust."
-        } else {
-            "This needs Claude Code or Codex to write the package, and neither is installed."
-        };
-        self.base
-            .body
-            .append(&paragraph(hint, &["dim-label", "caption"]));
+        self.base.set_body(&self.form);
         self.base.set_buttons(&[&self.add]);
         self.check_link();
         self.base.dialog.set_focus(Some(&self.link));
@@ -126,7 +130,7 @@ impl AddDialog {
             back: Some(text_button(
                 "Try Again",
                 &["pill", "suggested-action"],
-                weakly(self, Self::show_form),
+                weakly(&Rc::downgrade(self), Self::show_form),
             )),
         };
         let adder = Adder {

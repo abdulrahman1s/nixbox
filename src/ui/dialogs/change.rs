@@ -1,7 +1,7 @@
 //! What every dialog shares that changes the configuration.
 
 use std::cell::RefCell;
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
 use adw::prelude::*;
@@ -20,10 +20,10 @@ use crate::utils::{Error, Result};
 /// A handler that does nothing once `owner` is gone. Widgets keep their
 /// handlers, so a strong reference in one would keep the dialog for ever.
 pub fn weakly<T: 'static, F: Fn(&Rc<T>) + 'static>(
-    owner: &Rc<T>,
+    owner: &Weak<T>,
     act: F,
 ) -> impl Fn() + 'static + use<T, F> {
-    let owner = Rc::downgrade(owner);
+    let owner = owner.clone();
     move || {
         if let Some(owner) = owner.upgrade() {
             act(&owner);
@@ -103,10 +103,10 @@ impl ChangeDialog {
         self.dialog.close();
     }
 
-    pub fn set_body(&self, widgets: &[&gtk::Widget]) {
+    pub fn set_body(&self, widgets: &[gtk::Widget]) {
         clear(&self.body);
         for widget in widgets {
-            self.body.append(*widget);
+            self.body.append(widget);
         }
     }
 
@@ -122,7 +122,7 @@ impl ChangeDialog {
         let done = text_button(
             "Done",
             &["pill", "suggested-action"],
-            weakly(self, |this| this.close()),
+            weakly(&Rc::downgrade(self), |this| this.close()),
         );
         self.set_buttons(&[&done]);
     }
@@ -162,8 +162,12 @@ impl ChangeDialog {
             );
         }
         let progress = ChangeProgress::new(plan.steps, plan.assistant);
-        self.set_body(&[progress.root.upcast_ref()]);
-        let cancel = text_button("Cancel", &["pill"], weakly(self, |this| this.cancel()));
+        self.set_body(&[progress.root.clone().upcast()]);
+        let cancel = text_button(
+            "Cancel",
+            &["pill"],
+            weakly(&Rc::downgrade(self), |this| this.cancel()),
+        );
         self.set_buttons(&[&cancel]);
 
         let emit = events_to(glib::clone!(
@@ -248,17 +252,25 @@ impl ChangeDialog {
         if !error.details().is_empty() {
             self.body.append(&details("Details", error.details()));
         }
-        let close = text_button("Close", &["pill"], weakly(self, |this| this.close()));
+        let close = text_button(
+            "Close",
+            &["pill"],
+            weakly(&Rc::downgrade(self), |this| this.close()),
+        );
         let buttons: Vec<&gtk::Button> = back.into_iter().chain([&close]).collect();
         self.set_buttons(&buttons);
     }
 
     fn show_message(self: &Rc<Self>, title: &str, text: &str) {
         self.set_body(&[
-            paragraph(title, &["title-2"]).upcast_ref(),
-            paragraph(text, &["dim-label"]).upcast_ref(),
+            paragraph(title, &["title-2"]).upcast(),
+            paragraph(text, &["dim-label"]).upcast(),
         ]);
-        let close = text_button("Close", &["pill"], weakly(self, |this| this.close()));
+        let close = text_button(
+            "Close",
+            &["pill"],
+            weakly(&Rc::downgrade(self), |this| this.close()),
+        );
         self.set_buttons(&[&close]);
     }
 }
