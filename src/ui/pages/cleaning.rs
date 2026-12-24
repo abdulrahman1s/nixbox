@@ -14,6 +14,8 @@ use crate::ui::pages::parts::column;
 use crate::ui::{ProgressRow, Shown, Window, clear, hero, page_box, run_in_background, scrolled};
 use crate::utils::{Error, Result, human_size_or};
 
+type Show<T> = Box<dyn Fn(&Rc<T>)>;
+
 /// Looks for a `T`, shows it, and cleans.
 pub struct Cleaner<T>(Rc<Inner<T>>);
 
@@ -24,7 +26,7 @@ struct Inner<T> {
     /// Said while there is nothing to show yet.
     looking: &'static str,
     find: fn() -> Result<T>,
-    show: OnceCell<Box<dyn Fn(&Rc<T>)>>,
+    show: OnceCell<Show<T>>,
     found: RefCell<Option<Rc<T>>>,
     loaded: Cell<bool>,
     working: Cell<bool>,
