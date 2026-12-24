@@ -1,7 +1,5 @@
 //! The tabs of the window.
 
-use std::any::Any;
-
 mod clean;
 mod cleaning;
 mod colors;
@@ -22,8 +20,8 @@ pub use security::SecurityPage;
 pub use sizes::SizesPage;
 pub use system::SystemPage;
 
-/// What the window asks of every tab. `Window::page` finds one by its type.
-pub trait Page: Any {
+/// What the window asks of every tab.
+pub trait Page: 'static {
     fn widget(&self) -> gtk::Widget;
 
     /// Whether it has something to show. Those of the maintenance tab that have

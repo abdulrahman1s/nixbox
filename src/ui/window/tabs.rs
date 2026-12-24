@@ -1,6 +1,5 @@
 //! The tabs, and what keeps the computer in order behind the last one.
 
-use std::any::Any;
 use std::cell::OnceCell;
 use std::rc::Rc;
 
@@ -145,15 +144,6 @@ impl Window {
                 }
             });
         }
-    }
-
-    /// The page of this type; None while the window is being made, or when
-    /// this computer has no such page.
-    pub fn page<T: Page>(&self) -> Option<&T> {
-        self.0.tabs.all().iter().find_map(|tab| {
-            let page: &dyn Any = tab.page.as_ref();
-            page.downcast_ref()
-        })
     }
 
     /// `apps`, `discover`, `permissions`, `system`, `security`, `sizes`,

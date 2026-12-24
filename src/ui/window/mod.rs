@@ -1,6 +1,7 @@
 //! The window: its tabs, the updates of apps, and the one task at a time.
 
 mod background;
+mod batch;
 mod checking;
 mod frame;
 mod list;
@@ -25,11 +26,11 @@ use crate::ui::{Program, UsageBar};
 use crate::utils::Control;
 
 use background::Background;
+use batch::Batch;
 use frame::Frame;
 use list::AppList;
 use questions::Question;
 use tabs::Tabs;
-use updating::Batch;
 
 pub use questions::details;
 

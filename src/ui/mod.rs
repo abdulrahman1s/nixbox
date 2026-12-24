@@ -1,7 +1,5 @@
 //! The window (GTK 4, libadwaita).
 
-#![allow(dead_code, reason = "until the window is complete")]
-
 pub mod app_row;
 pub mod application;
 pub mod dialogs;
