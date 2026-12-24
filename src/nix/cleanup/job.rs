@@ -12,7 +12,7 @@ use crate::nix::generations::{self, SystemPaths};
 use crate::nix::root::{DISMISSED, PKEXEC, REFUSED, ROOT_ENV};
 use crate::nix::space::free_space;
 use crate::structures::{CleanupItem, CleanupKind};
-use crate::utils::{lock, process, resolve};
+use crate::utils::{human_size_or, lock, plural, process, resolve, thousands};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CleanupPhase {
@@ -20,6 +20,15 @@ pub enum CleanupPhase {
     Searching,
     Deleting,
     Folders,
+}
+
+/// A running cleanup in words.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CleanupProgress {
+    pub text: String,
+    /// None while it is not known.
+    pub fraction: Option<f64>,
+    pub stoppable: bool,
 }
 
 struct JobState {
@@ -80,6 +89,45 @@ impl CleanupJob {
         let time = going.started?.elapsed().as_secs_f64();
         (self.total > 0 && time >= 5.0)
             .then(|| self.total.saturating_sub(going.deleted) as f64 * time / going.deleted as f64)
+    }
+
+    pub fn describe(&self) -> CleanupProgress {
+        let waiting = |text: &str, stoppable| CleanupProgress {
+            text: text.into(),
+            fraction: None,
+            stoppable,
+        };
+        if self.stopped() {
+            return waiting("Stopping…", false);
+        }
+        match self.phase() {
+            CleanupPhase::Password => return waiting("Waiting for your password…", false),
+            CleanupPhase::Searching => return waiting("Finding what is unused…", true),
+            CleanupPhase::Folders => return waiting("Deleting files…", false),
+            CleanupPhase::Deleting => (),
+        }
+        let (deleted, total, freed) = (self.deleted(), self.total, self.freed());
+        let mut parts = vec![if total > 0 {
+            format!("{} of {} packages", thousands(deleted), thousands(total))
+        } else {
+            format!("{} packages deleted", thousands(deleted))
+        }];
+        if freed > 0 {
+            parts.push(format!("{} freed", human_size_or(freed, "0 MB")));
+        }
+        if total > 0 && deleted >= total {
+            parts.push("finishing…".into());
+        } else if let Some(seconds) = self.seconds_left() {
+            parts.push(match (seconds / 60.0).round() as usize {
+                0 => "less than a minute left".into(),
+                minutes => format!("about {minutes} minute{} left", plural(minutes)),
+            });
+        }
+        CleanupProgress {
+            text: parts.join(" · "),
+            fraction: (total > 0).then(|| deleted as f64 / total as f64),
+            stoppable: true,
+        }
     }
 
     fn read(&self, line: &str) {
@@ -325,6 +373,15 @@ mod tests {
         assert_eq!(
             (job.deleted(), job.phase(), result),
             (2, CleanupPhase::Deleting, Ok(true))
+        );
+        let now = job.describe();
+        assert!(now.text.starts_with("2 of 3 packages") && now.stoppable);
+        assert_eq!(now.fraction, Some(2.0 / 3.0));
+        job.stop();
+        assert_eq!(job.describe().text, "Stopping…");
+        assert_eq!(
+            CleanupJob::new(3).describe().text,
+            "Waiting for your password…"
         );
     }
 

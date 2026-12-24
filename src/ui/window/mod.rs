@@ -1,6 +1,7 @@
 //! The window: its tabs, the updates of apps, and the one task at a time.
 
 mod background;
+mod batch;
 mod checking;
 mod frame;
 mod list;
@@ -25,11 +26,11 @@ use crate::ui::{Program, UsageBar};
 use crate::utils::Control;
 
 use background::Background;
+use batch::Batch;
 use frame::Frame;
 use list::AppList;
 use questions::Question;
 use tabs::Tabs;
-use updating::Batch;
 
 pub use questions::details;
 
@@ -71,7 +72,7 @@ impl Window {
         let widget = adw::ApplicationWindow::builder()
             .application(application)
             .title("Nixbox")
-            .default_width(940)
+            .default_width(1040)
             .default_height(760)
             .width_request(380)
             .height_request(420)
@@ -138,7 +139,7 @@ impl Window {
 
     /// The system as the system page last saw it.
     pub fn system_status(&self) -> Option<SystemStatus> {
-        None
+        self.0.tabs.system.get()?.status()
     }
 
     pub fn toast(&self, text: &str) {

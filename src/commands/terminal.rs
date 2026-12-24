@@ -158,7 +158,7 @@ impl Printer {
 
     fn write_answer(&mut self, part: AnswerPart, text: &str) {
         // The answer itself is long, and shown before anything is installed.
-        if !self.verbose && !(self.live && part != AnswerPart::Answer) {
+        if !(self.verbose || self.live && part != AnswerPart::Answer) {
             return;
         }
         let heading = if part == AnswerPart::Problem {

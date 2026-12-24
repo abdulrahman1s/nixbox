@@ -16,8 +16,8 @@ use crate::config::{SETTINGS, System, registry};
 use crate::nix::binary_cache;
 use crate::structures::{CacheState, Commit, GithubStatus, VersionChange};
 use crate::utils::{
-    Error, Hasher, Result, cache, captures, first_chars, group, http, is_newer, json as js,
-    process, regex, to_hex,
+    Error, Result, cache, captures, first_chars, group, http, is_newer, json as js, process, regex,
+    sha256, to_hex,
 };
 
 const API: &str = "https://api.github.com/repos";
@@ -113,9 +113,7 @@ impl Api for RemoteApi {
 }
 
 fn lock_digest(lock: &[u8]) -> String {
-    let mut hasher = Hasher::new("sha256").expect("a known algorithm");
-    hasher.update(lock);
-    to_hex(&hasher.finalize())
+    to_hex(&sha256(lock))
 }
 
 fn parse_time(stamp: &str) -> i64 {
@@ -275,6 +273,11 @@ pub fn fetch(state: &Path, repo: &Path, prefetched: Option<&str>) -> Result<Gith
     let found = fetch_from(&RemoteApi, repo, prefetched, &head)?;
     cache::save(state, "github", &found, &cache_key(&head, prefetched));
     Ok(found)
+}
+
+/// The digest of the lock file that the cache has everything for.
+pub fn fetch_published() -> Option<String> {
+    RemoteApi.published()
 }
 
 fn read_json_or_null(file: &Path) -> Value {

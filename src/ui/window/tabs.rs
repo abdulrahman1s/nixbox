@@ -1,6 +1,5 @@
 //! The tabs, and what keeps the computer in order behind the last one.
 
-use std::any::Any;
 use std::cell::OnceCell;
 use std::rc::Rc;
 
@@ -8,8 +7,12 @@ use adw::prelude::*;
 
 use super::Window;
 use super::list::AppsPage;
-use crate::ui::pages::Page;
+use crate::config::SETTINGS;
 use crate::ui::pages::activity::ActivityPage;
+use crate::ui::pages::{
+    CleanPage, DiscoverPage, GenerationsPage, Page, PermissionsPage, SecurityPage, SizesPage,
+    SystemPage,
+};
 
 const MAINTENANCE: &str = "maintenance";
 
@@ -17,6 +20,8 @@ pub(super) struct Tabs {
     pub(super) views: adw::ViewStack,
     upkeep: adw::ViewStack,
     all: OnceCell<Vec<Tab>>,
+    /// Also there without its tab: the security page shows how old the system is.
+    pub(super) system: OnceCell<SystemPage>,
 }
 
 struct Tab {
@@ -54,6 +59,7 @@ impl Tabs {
             views: view_stack(),
             upkeep: view_stack(),
             all: OnceCell::new(),
+            system: OnceCell::new(),
         }
     }
 
@@ -82,6 +88,7 @@ impl Tabs {
         let kinds = adw::InlineViewSwitcher::builder()
             .stack(&self.upkeep)
             .display_mode(adw::InlineViewSwitcherDisplayMode::Labels)
+            .can_shrink(false)
             .halign(gtk::Align::Center)
             .build();
         let bar = gtk::ScrolledWindow::builder()
@@ -110,11 +117,24 @@ impl Window {
     pub(super) fn fill_tabs(&self) {
         let tabs = &self.0.tabs;
         let (views, upkeep) = (&tabs.views, &tabs.upkeep);
-        let all = vec![
+        let system = SystemPage::new(self);
+        system.refresh();
+        let _ = tabs.system.set(system.clone());
+        let mut all = vec![
+            add(views, "discover", "Discover", "system-search-symbolic", DiscoverPage::new(self)),
             add(views, "apps", "Apps", "view-grid-symbolic", AppsPage(self.clone())),
+            add(views, "permissions", "Permissions", "security-medium-symbolic", PermissionsPage::new(self)),
             add(views, "activity", "Activity", "nixbox-power-profile-performance-symbolic", ActivityPage::new()),
         ];
-        let _ = upkeep;
+        if SETTINGS.system.is_some() {
+            all.push(add(upkeep, "system", "System", "computer-symbolic", system));
+        }
+        all.extend([
+            add(upkeep, "security", "Security", "security-high-symbolic", SecurityPage::new(self)),
+            add(upkeep, "sizes", "Sizes", "drive-harddisk-symbolic", SizesPage::new(self)),
+            add(upkeep, "generations", "Generations", "view-list-symbolic", GenerationsPage::new(self)),
+            add(upkeep, "clean", "Clean Up", "user-trash-symbolic", CleanPage::new(self)),
+        ]);
         views.add_titled_with_icon(&tabs.maintenance(), Some(MAINTENANCE), "Maintenance", "applications-system-symbolic");
         let _ = tabs.all.set(all);
 
@@ -127,15 +147,6 @@ impl Window {
                 }
             });
         }
-    }
-
-    /// The page of this type; None while the window is being made, or when
-    /// this computer has no such page.
-    pub fn page<T: Page>(&self) -> Option<&T> {
-        self.0.tabs.all().iter().find_map(|tab| {
-            let page: &dyn Any = tab.page.as_ref();
-            page.downcast_ref()
-        })
     }
 
     /// `apps`, `discover`, `permissions`, `activity`, `system`, `security`, `sizes`,
