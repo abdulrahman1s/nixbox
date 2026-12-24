@@ -13,7 +13,7 @@
       ../src
       ../assets
       # Tests read what the module makes of the example.
-      (lib.fileset.fileFilter (file: file.hasExt "rs" || file.hasExt "json") ../tests)
+      ../tests
       ./categories.nix
       ./example
     ];
