@@ -77,7 +77,13 @@ pub trait Machine: Send + Sync {
             .args(["--color", "never", "diff"])
             .arg(resolve(&self.profile()))
             .arg(system);
-        process::run(&mut command).map_or(String::new(), |done| done.out)
+        match process::run(&mut command) {
+            Ok(done) => done.out,
+            Err(error) => {
+                log::warn!("The changed packages cannot be listed: {error}");
+                String::new()
+            }
+        }
     }
 
     fn next_boot(&self, system: &Path, modules: bool) -> Result<bool> {
