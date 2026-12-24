@@ -102,6 +102,8 @@ pub mod tests {
     use std::sync::{Mutex, MutexGuard};
 
     use super::*;
+    use crate::config::Settings;
+    use crate::structures::CATEGORIES;
 
     pub struct Exclusive(#[allow(dead_code)] MutexGuard<'static, ()>);
 
@@ -115,6 +117,84 @@ pub mod tests {
     pub fn exclusive() -> Exclusive {
         static LOCK: Mutex<()> = Mutex::new(());
         Exclusive(LOCK.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// tests/module.json is what the module writes for nix/example; that it
+    /// still does is what nix/check.nix tests.
+    #[test]
+    fn settings_of_the_module() {
+        let settings: Settings =
+            serde_json::from_str(include_str!("../../tests/module.json")).unwrap();
+        assert_eq!(
+            (settings.flake.as_str(), settings.configuration.as_str()),
+            ("~/nixos", "example")
+        );
+        assert_eq!(
+            (settings.pins.as_str(), settings.shared_pins.as_deref()),
+            ("nixbox/versions.json", None)
+        );
+        assert!(settings.sandbox && settings.activity.is_none());
+        assert_eq!(settings.persist_root.as_deref(), Some("/persist"));
+        assert_eq!(settings.permission("secrets"), Some("saved passwords"));
+        assert!(settings.permission("host-network").is_some());
+        assert_eq!(settings.system.unwrap().branch.as_deref(), Some("trunk"));
+
+        let claude = App::from_definition(&settings.apps[0]).unwrap();
+        assert_eq!(
+            (claude.id.as_str(), claude.category.as_str()),
+            ("claude", "AI")
+        );
+    }
+
+    /// nix/check.nix expects the same addresses of nix/added-apps.nix.
+    #[test]
+    fn apps_of_the_example() {
+        let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("nix/example");
+        let apps = find_added(&example);
+        let ids: Vec<&str> = apps.iter().map(|app| app.id.as_str()).collect();
+        assert_eq!(
+            ids.join(" "),
+            "hello-changed hello-commit hello-editor hello-nixpkgs hello-page hello-plain \
+             hello-service hello-source hello-tool hello-window"
+        );
+
+        let find = |id: &str| apps.iter().find(|app| app.id == id).unwrap();
+        for (id, url) in [
+            (
+                "hello-source",
+                "https://github.com/example/hello-source/archive/refs/tags/v1.0.tar.gz",
+            ),
+            ("hello-page", "https://example.org/files/hello-1.0.whl"),
+            (
+                "hello-editor",
+                "https://marketplace.visualstudio.com/_apis/public/gallery/publishers/example/vsextensions/hello/1.0/vspackage",
+            ),
+            (
+                "hello-service",
+                "https://downloads.claude.ai/claude-code-releases/1.0/linux-x64/claude.zst",
+            ),
+            (
+                "hello-tool",
+                "https://github.com/example/hello-tool/releases/download/v1.0/hello-tool.tar.gz",
+            ),
+            (
+                "hello-plain",
+                "https://registry.npmjs.org/hello-plain/-/hello-plain-1.0.tgz",
+            ),
+        ] {
+            assert_eq!(find(id).url("1.0").unwrap(), url, "{id}");
+        }
+        assert!(find("hello-changed").unpinned());
+        assert_eq!(find("hello-tool").category, "Development");
+        assert_eq!(find("hello-plain").category, "Other");
+        assert_eq!(find("hello-plain").aliases, ["hello", "hi"]);
+    }
+
+    #[test]
+    fn categories_of_the_module() {
+        let list = include_str!("../../nix/categories.nix");
+        let names: Vec<&str> = list.split('"').skip(1).step_by(2).collect();
+        assert_eq!(names, CATEGORIES);
     }
 
     #[test]

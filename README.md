@@ -445,6 +445,33 @@ to the system it built.
 
 </details>
 
+## Activity history
+
+Off by default. Nixbox can record what your apps use, on the **Activity** page and in
+a terminal:
+
+```nix
+programs.nixbox.activity = {
+  enable = true;
+  keepDays = 30; # 90 by default
+};
+```
+
+```console
+$ nixbox activity                 # all apps, the last 7 days
+$ nixbox activity gimp --days 30  # one app, with more details
+```
+
+It records screen time, processor, memory, internet and disk use, and when an app
+used the camera, the microphone or another device. It stays on this computer, and is
+forgotten after `keepDays` days.
+
+What it cannot see:
+
+- **Internet use** is known only for apps in a sandbox.
+- **Screen time** is recorded only on niri, Sway and Hyprland.
+- **Short uses**, under about 15 seconds, can be missed.
+
 ## More setups
 
 ### Two versions files
@@ -495,6 +522,7 @@ so that deleting an app's settings also deletes the kept copy.
 | `nixbox remove <app>` | Take an app out of your configuration |
 | `nixbox system` | Install the system update |
 | `nixbox github` | Show new commits and what CI built |
+| `nixbox activity [<app>]` | What apps used in the last `--days`, once the [history](#activity-history) is on |
 | `nixbox history`, `undo <number>` | List changes, take one back |
 
 `--limit 2M` limits the download speed, `--cores 8` the build, `-y` skips the
@@ -516,18 +544,35 @@ question. `nixbox <command> --help` lists the rest.
 
 ## Development
 
+Nixbox is written in Rust. `nix develop` gives you the compiler, the libraries and
+the tools:
+
 ```console
-$ nix flake check     # unit tests, and the module in a small system
-$ nix build
+$ nix develop
+$ make dev     # run it
+$ make test
+$ make lint    # rustfmt, clippy and the workflows
+$ make check   # what CI runs: the package, the module in a small system, the sandbox
 ```
 
 | Path | |
 | --- | --- |
-| `nixbox/` | The program. `engine.py` updates apps, `system.py` the system; `*_page.py` and `*_dialog.py` are the window |
+| `src/ui/`, `src/commands/` | The window, and the command line |
+| `src/changes/` | Everything that changes your configuration: apps, permissions, the system, undo |
+| `src/sources/` | Where new versions come from |
+| `src/nix/` | Downloads, binary caches, generations, sizes and security |
+| `src/recorder/`, `src/database/` | The activity history |
+| `src/tools/` | Looking into a release, and trying an app on a hidden screen |
+| `src/bin/` | The programs besides `nixbox`: `nixbox-pin`, `nixbox-record` and those of `src/tools/` |
 | `nix/module.nix`, `nix/added-apps.nix`, `nix/sandbox.nix` | The NixOS module |
 | `nix/sandbox/` | The sandbox, and its tests |
-| `nix/check.nix`, `nix/example/` | Its check |
-| `tests/` | Unit tests |
+| `nix/check.nix`, `nix/example/` | The check of the module. `tests/module.json` is what it writes for the example |
+
+Commits follow [Conventional Commits](https://www.conventionalcommits.org): on `main`,
+a `fix:` or `feat:` becomes a release with its [changelog](CHANGELOG.md).
+
+Each release has a file `nixbox-x86_64-linux.tar.zst`, a binary cache with the built
+packages. The `README.txt` inside says how to use it.
 
 To try changes against your own configuration without installing them, use
 `nixbox check`, which changes nothing:

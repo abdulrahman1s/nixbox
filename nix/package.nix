@@ -1,26 +1,28 @@
-{ lib, python3Packages, wrapGAppsHook4, gobject-introspection, libadwaita, adwaita-icon-theme
-, makeDesktopItem, copyDesktopItems, git, nix, nvd, zsh, jq, btrfs-progs, kmod }:
+{ lib, rustPlatform, pkg-config, wrapGAppsHook4, libadwaita, adwaita-icon-theme, sqlite, xz, zstd
+, makeDesktopItem, copyDesktopItems, git, nix, nvd, zsh, jq, btrfs-progs, kmod
+, swayidle, pipewire, systemd, file, unzip }:
 
-python3Packages.buildPythonApplication {
+let crate = import ./crate.nix { inherit lib; };
+in
+rustPlatform.buildRustPackage (crate // {
   pname = "nixbox";
-  version = (lib.importTOML ../pyproject.toml).project.version;
-  pyproject = true;
 
-  src = lib.fileset.toSource {
-    root = ../.;
-    fileset = lib.fileset.unions [ ../nixbox ../tests ../pyproject.toml ];
-  };
+  nativeBuildInputs = [ pkg-config wrapGAppsHook4 copyDesktopItems ];
+  buildInputs = [ libadwaita sqlite xz zstd ];
+  cargoBuildFlags = map (name: "--bin=${name}") [ "nixbox" "nixbox-record" "nixbox-inspect" "nixbox-try" ];
 
-  build-system = [ python3Packages.setuptools ];
-  dependencies = [ python3Packages.pygobject3 python3Packages.brotli ];
-  nativeBuildInputs = [ wrapGAppsHook4 gobject-introspection copyDesktopItems ];
-  buildInputs = [ libadwaita adwaita-icon-theme ];
+  nativeCheckInputs = [ nix git zsh jq file unzip zstd ];
+  preCheck = "export HOME=$(mktemp -d)";
 
-  # Adwaita's icons under names of our own, so that they look the same in every theme.
+  # The programs that only nix/added-apps.nix runs stay off the PATH. The icons
+  # are Adwaita's under names of our own, so that they look the same in every theme.
   postInstall = ''
+    mkdir -p $out/libexec
+    mv $out/bin/nixbox-{inspect,try} $out/libexec/
+
     icons=$out/share/icons/hicolor/symbolic/apps
     mkdir -p $icons
-    for name in $(grep -oh '"nixbox-[a-z-]*-symbolic"' nixbox/*.py | tr -d '"' | sort -u); do
+    for name in $(grep -rohE '"nixbox-[a-z-]*-symbolic"' src | tr -d '"' | sort -u); do
       cp "$(find ${adwaita-icon-theme}/share/icons/Adwaita/symbolic -name "''${name#nixbox-}.svg" | grep .)" $icons/$name.svg
     done
   '';
@@ -38,20 +40,15 @@ python3Packages.buildPythonApplication {
     })
   ];
 
-  # sudo and pkexec come from the system: only its wrappers are setuid.
+  # Only the window needs GTK's surroundings. sudo and pkexec come from the
+  # system: only its wrappers are setuid.
   dontWrapGApps = true;
-  preFixup = ''
-    makeWrapperArgs+=("''${gappsWrapperArgs[@]}" --suffix PATH : ${lib.makeBinPath [ git nix nvd zsh jq btrfs-progs kmod ]})
+  postFixup = ''
+    wrapProgram $out/bin/nixbox "''${gappsWrapperArgs[@]}" \
+      --suffix PATH : ${lib.makeBinPath [ git nix nvd zsh jq btrfs-progs kmod ]}
+    # As a service it finds nothing else of the system.
+    wrapProgram $out/bin/nixbox-record --prefix PATH : ${lib.makeBinPath [ swayidle pipewire nix systemd ]}
   '';
 
-  nativeCheckInputs = [ python3Packages.unittestCheckHook nix git zsh jq ];
-  unittestFlags = [ "-s" "tests" "-t" "." ];
-
-  meta = {
-    description = "An app store for your NixOS configuration, with permissions";
-    homepage = "https://github.com/abdulrahman1s/nixbox";
-    license = lib.licenses.mit;
-    mainProgram = "nixbox";
-    platforms = [ "x86_64-linux" ];
-  };
-}
+  meta = crate.meta // { mainProgram = "nixbox"; };
+})

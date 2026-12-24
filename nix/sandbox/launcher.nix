@@ -12,7 +12,8 @@
 #                 as its own user (separate-user.nix); nixpak starts the usual one.
 #   8. homeFiles: created when missing; the bind of a missing file is skipped,
 #                 and what the app writes there would be lost.
-#   9. Optional CPU/memory limits through a systemd scope.
+#   9. A systemd scope: optional CPU/memory limits, and a control group for every
+#      start of the app, by which src/recorder/ knows what it uses.
 #
 # Both helpers report readiness by writing one byte to a pipe this shell
 # reads, and exit when that pipe closes — so they never outlive the
@@ -30,6 +31,7 @@
 , sessionBusArgs ? null
 , scratchBase ? null # where another user can reach the sockets; null: the runtime directory
 , resourceLimits ? null
+, recordAs ? null # the app's id, when its use is recorded
 , homeFiles ? [ ] # $HOME-relative files that must exist before they are bound
 }:
 
@@ -40,13 +42,13 @@ let
   sessionBus = sessionBusArgs != null;
   supervised = wayland || systemBus || sessionBus;
 
-  command = lib.optionalString (resourceLimits != null) ''
-    ${pkgs.systemd}/bin/systemd-run --user --scope --collect --same-dir \
-      --unit="${name}-sandbox-$$" \
-      -p CPUQuota=${resourceLimits.cpu} \
-      -p MemoryMax=${resourceLimits.mem} \
-      --description="${name} (Restricted)" \
-  '' + "${target}";
+  scoped = resourceLimits != null || recordAs != null;
+  scope = lib.concatStringsSep " " ([
+    "${pkgs.systemd}/bin/systemd-run --user --scope --quiet --collect --same-dir"
+    (if recordAs != null then ''--slice=app.slice --unit="app-nixbox-${recordAs}-$$" -p IOAccounting=yes'' else ''--unit="${name}-sandbox-$$"'')
+    ''--description="${name}${lib.optionalString (resourceLimits != null) " (Restricted)"}"''
+  ] ++ lib.optionals (resourceLimits != null) [ "-p CPUQuota=${resourceLimits.cpu}" "-p MemoryMax=${resourceLimits.mem}" ]);
+  command = if scoped then ''"''${scope[@]}" ${target}'' else "${target}";
 
   # The app must not inherit the readiness pipes: holding one open would
   # keep a helper alive after the launcher is gone.
@@ -162,6 +164,14 @@ pkgs.writeShellScript "${name}-sandbox-launcher" ''
   esac
   export SANDBOX_X11_SOCKET="/tmp/.X11-unix/X$display"
   [ -S "$SANDBOX_X11_SOCKET" ] || die "no X server socket at $SANDBOX_X11_SOCKET"
+  ''}
+  ${lib.optionalString scoped ''
+  scope=(${scope})
+  ${lib.optionalString (resourceLimits == null) ''
+  # Nobody to ask on the hidden screen of a trial. Not being recorded is no
+  # reason for an app not to start.
+  [ -S "$XDG_RUNTIME_DIR/systemd/private" ] || scope=()
+  ''}
   ''}
   ${if !supervised then ''
   exec ${command} "$@"

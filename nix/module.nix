@@ -1,5 +1,5 @@
 # programs.nixbox: installs the program and tells it about this
-# configuration, through /etc/nixbox/config.json (nixbox/settings.py).
+# configuration, through /etc/nixbox/config.json (src/config/settings.rs).
 { config, lib, pkgs, ... }:
 
 let
@@ -99,6 +99,14 @@ in
       description = "Where kept data really is, when the home folder is emptied at boot. Deleting an app's settings deletes them there too.";
     };
 
+    activity = {
+      enable = mkEnableOption ''
+        a history of what apps use: screen time, processor, memory, internet,
+        disk, and when they used the camera, the microphone and other devices.
+        It is kept on this computer only'';
+      keepDays = mkOption { type = types.ints.positive; default = 90; description = "After how many days it is forgotten."; };
+    };
+
     system = {
       enable = mkEnableOption "updating the whole system to the newest commit of the configuration on GitHub";
       repo = nullable types.str "GitHub repository, as `owner/name`. Default: the checkout's `origin`.";
@@ -143,7 +151,37 @@ in
       addedApps = cfg.addedApps.directory;
       sandbox = cfg.addedApps.sandbox != null;
       inherit (cfg.addedApps) permissions;
+      activity = if !cfg.activity.enable then null else {
+        inherit (cfg.activity) keepDays;
+        # By which names an app is met, and where it takes space.
+        apps = lib.mapAttrs
+          (_: app: {
+            name = app.installed.sandboxName or null;
+            package = "${app.installed}";
+            data = lib.unique (map (lib.removePrefix "/") (app.dataDirs ++ app.installed.persist.directories or [ ] ++ app.installed.persist.files or [ ]));
+          })
+          (lib.filterAttrs (_: app: app.install) config.system.build.addedApps);
+      };
       system = if cfg.system.enable then removeAttrs cfg.system [ "enable" ] else null;
+    };
+    systemd.user.services.nixbox-record = lib.mkIf cfg.activity.enable {
+      description = "Record what apps use, for Nixbox";
+      wantedBy = [ "graphical-session.target" ];
+      partOf = [ "graphical-session.target" ];
+      after = [ "graphical-session.target" ];
+      # swayidle runs its commands with sh; systemctl tells what an app with its own user used.
+      path = [ pkgs.bash config.systemd.package config.nix.package ];
+      serviceConfig = {
+        ExecStart = "${cfg.package}/bin/nixbox-record";
+        Restart = "on-failure";
+        RestartSec = 30;
+        Nice = 19;
+        IOSchedulingClass = "idle";
+        UMask = "0077";
+        # It has no business on the internet.
+        RestrictAddressFamilies = [ "AF_UNIX" ];
+        NoNewPrivileges = true;
+      };
     };
     # The versions this system was built with. The checkout can be ahead of it.
     environment.etc."nixbox/installed.json".text = builtins.toJSON (lib.mapAttrs (_: pin: pin.version) pins

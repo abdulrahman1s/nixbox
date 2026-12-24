@@ -1,10 +1,21 @@
-# Only the pin refresher, for CI: Python's standard library, no GTK.
-{ writeShellApplication, python3, git, nix }:
+# Only the pin refresher, for CI: no GTK, and no library of the system.
+{ lib, rustPlatform, makeBinaryWrapper, git, nix }:
 
-writeShellApplication {
-  name = "nixbox-pin";
-  runtimeInputs = [ python3 git nix ];
-  text = ''
-    PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=${../.} exec python3 -m nixbox.pin "$@"
-  '';
-}
+let crate = import ./crate.nix { inherit lib; };
+in
+rustPlatform.buildRustPackage (crate // {
+  pname = "nixbox-pin";
+
+  nativeBuildInputs = [ makeBinaryWrapper ];
+  buildNoDefaultFeatures = true;
+  checkNoDefaultFeatures = true;
+  cargoBuildFlags = [ "--bin=nixbox-pin" ];
+  nativeCheckInputs = [ git ];
+
+  postFixup = "wrapProgram $out/bin/nixbox-pin --prefix PATH : ${lib.makeBinPath [ git nix ]}";
+
+  meta = crate.meta // {
+    description = "Pins the newest releases of apps, for a nightly job";
+    mainProgram = "nixbox-pin";
+  };
+})

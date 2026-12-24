@@ -15,7 +15,7 @@ default = ["app"]
 # GTK nor any other library of the system.
 app = [
   "dep:adw", "dep:async-channel", "dep:brotli-decompressor", "dep:bzip2", "dep:clap", "dep:ctrlc",
-  "dep:gtk", "dep:liblzma", "dep:rusqlite", "dep:rustix", "dep:similar", "dep:tempfile", "dep:zstd",
+  "dep:gtk", "dep:liblzma", "dep:pangocairo", "dep:rusqlite", "dep:rustix", "dep:similar", "dep:tempfile", "dep:zstd",
 ]
 
 [[bin]]
@@ -26,6 +26,22 @@ required-features = ["app"]
 [[bin]]
 name = "nixbox-pin"
 path = "src/bin/pin.rs"
+
+[[bin]]
+name = "nixbox-record"
+path = "src/bin/record.rs"
+required-features = ["app"]
+
+# For nix/added-apps.nix.
+[[bin]]
+name = "nixbox-inspect"
+path = "src/bin/inspect.rs"
+required-features = ["app"]
+
+[[bin]]
+name = "nixbox-try"
+path = "src/bin/try.rs"
+required-features = ["app"]
 
 [dependencies]
 # Errors and logging
@@ -51,6 +67,7 @@ similar = { version = "3", optional = true }
 adw = { package = "libadwaita", version = "0.9", features = ["v1_7"], optional = true }
 async-channel = { version = "2", optional = true }
 gtk = { package = "gtk4", version = "0.11", features = ["v4_16"], optional = true }
+pangocairo = { version = "0.22", optional = true }
 
 # Command line and processes
 clap = { version = "4", features = ["derive"], optional = true }

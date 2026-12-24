@@ -14,6 +14,8 @@ pub mod log;
 #[cfg(feature = "app")]
 pub mod markdown;
 #[cfg(feature = "app")]
+pub mod measure;
+#[cfg(feature = "app")]
 pub mod monitor;
 #[cfg(feature = "app")]
 pub mod pictures;
@@ -37,6 +39,8 @@ pub use locks::*;
 pub use log::*;
 #[cfg(feature = "app")]
 pub use markdown::*;
+#[cfg(feature = "app")]
+pub use measure::*;
 #[cfg(feature = "app")]
 pub use monitor::*;
 #[cfg(feature = "app")]

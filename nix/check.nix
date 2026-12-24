@@ -32,6 +32,8 @@ let
   person = { users.users.alice = { isNormalUser = true; uid = 1000; }; };
   # As most people have it: Nixbox's own sandbox, and a home folder that stays.
   usual = (evaluateWith [ person ] { }).config;
+  # With the history of what apps use.
+  recorded = (evaluateWith [ person ] { activity = { enable = true; keepDays = 30; }; }).config;
   # With the home folder emptied at boot.
   emptied = (evaluateWith [ person impermanence.nixosModules.impermanence ] { impermanence.enable = true; }).config;
   kept = emptied.environment.persistence."/persist".users.alice;
@@ -69,6 +71,9 @@ assert usual.programs.nixbox.user == "alice" && usual.programs.nixbox.persistRoo
 assert usual.system.build.addedApps.hello-window.installed.presets == [ "wayland" "audio" "controller" ];
 assert lib.hasInfix "sandbox-controller-node" usual.services.udev.extraRules;
 assert !(usual.systemd.services ? sandbox-hidraw-devices);
+# Nothing is recorded unless asked for, and then every sandboxed app is known by its scope.
+assert !(usual.systemd.user.services ? nixbox-record) && (builtins.fromJSON usual.environment.etc."nixbox/config.json".text).activity == null;
+assert lib.hasSuffix "/bin/nixbox-record" recorded.systemd.user.services.nixbox-record.serviceConfig.ExecStart;
 # Nobody to give a controller to, and no impermanence module: said in words.
 assert builtins.length (failures { }) == 1;
 assert lib.any (lib.hasInfix "nix-community/impermanence") (failures { user = "alice"; impermanence.enable = true; });
@@ -77,7 +82,7 @@ assert lib.sort lib.lessThan (map (entry: entry.directory) kept.directories)
   == [ ".config/hello-tool" ".config/hello-window" ".local/share/hello-tool" ".local/share/hello-window" ".local/state/nixbox" ];
 assert map (entry: entry.file) kept.files == [ ".hello-2" ];
 
-pkgs.runCommand "nixbox-module-check" { nativeBuildInputs = [ pkgs.python3 pkgs.jq ]; } ''
+pkgs.runCommand "nixbox-module-check" { nativeBuildInputs = [ pkgs.jq self.packages.${pkgs.stdenv.hostPlatform.system}.default ]; } ''
   set -euo pipefail
   test "$(${apps.hello-window.installed}/bin/hello-window)" = "hello-window wayland audio"
   test "$(${apps.hello-changed.installed}/bin/hello-changed)" = "wayland secrets"
@@ -89,26 +94,28 @@ pkgs.runCommand "nixbox-module-check" { nativeBuildInputs = [ pkgs.python3 pkgs.
   # The hidden trial leaves out what the user has not agreed to yet.
   grep -q hello-window ${apps.hello-window.trial}
 
+  grep -q app-nixbox-hello-window- "$(readlink -f ${recorded.system.build.addedApps.hello-window.installed}/bin/hello-window)"
+  ! grep -q app-nixbox- "$(readlink -f ${usual.system.build.addedApps.hello-window.installed}/bin/hello-window)"
+  jq -e '.activity | .keepDays == 30 and .apps["hello-window"].name == "hello" and (.apps["hello-window"].package | startswith("/nix/store/"))
+    and (.apps["hello-window"].data | index(".config/hello-window") != null) and (.apps | has("hello-tool"))' ${recorded.environment.etc."nixbox/config.json".source}
+
   cp ${etc."nixbox/installed.json".source} installed.json
   jq -e '. == {"claude": "2.0.0", "hello-changed": "${system.pkgs.hello.version}", "hello-nixpkgs": "${system.pkgs.hello.version}", "hello-commit": "0-unstable-2026-01-02.0304", "hello-editor": "1.0", "hello-page": "1.0", "hello-plain": "1.0",
     "hello-service": "1.0", "hello-source": "1.0", "hello-tool": "1.0", "hello-window": "1.0"}' installed.json
-  export NIXBOX_CONFIG=${etc."nixbox/config.json".source} PYTHONPATH=${../.} PYTHONDONTWRITEBYTECODE=1
-  python3 - <<'END'
-  from pathlib import Path
-  from nixbox import engine, github, sources
-  from nixbox.settings import SETTINGS
-  sources.register(Path("${./example}"))
-  assert [app.id for app in sources.APPS] == ["claude", "hello-changed", "hello-commit", "hello-editor", "hello-nixpkgs", "hello-page", "hello-plain", "hello-service", "hello-source", "hello-tool", "hello-window"]
-  for id, url in {"hello-source": "${apps.hello-source.src.url}", "hello-page": "${apps.hello-page.src.url}", "hello-editor": "${apps.hello-editor.src.url}"}.items():
-      assert sources.find(id).url("1.0") == url, id
-  assert sources.find("hi").url("1.0") == "${apps.hello-plain.src.url}"
-  assert list(sources.CATEGORIES) == "${toString (import ./categories.nix)}".split()
-  assert [sources.find(id).category for id in ("claude", "hello-tool", "hello-plain")] == ["AI", "Development", "Other"]
-  assert sources.PIN_FILES == ("nixbox/versions.json",)
-  assert engine.repo_path() == Path.home() / "nixos"
-  assert 'nixosConfigurations."example"' in engine.SYSTEM_ATTR
-  assert SETTINGS.permissions["secrets"] == "saved passwords" and "host-network" in SETTINGS.permissions and sources.find("hello-changed").unpinned
-  assert SETTINGS.sandbox and SETTINGS.persistRoot == "/persist" and github.branch() == "trunk"
-  END
+
+  # The tests of src/config/registry.rs read this copy of the settings.
+  jq . ${etc."nixbox/config.json".source} > config.json
+  if ! diff -u ${../tests/module.json} config.json; then
+    echo "The module writes other settings. If that is intended, copy them to tests/module.json."
+    exit 1
+  fi
+
+  export HOME=$PWD NIXBOX_CONFIG=${etc."nixbox/config.json".source} NIXBOX_REPO=${./example}
+  nixbox permissions | tee holders
+  grep -q '(secrets): Hello Changed$' holders
+  grep -q '(wayland): Hello, Hello Changed$' holders
+  grep -q '^Without a sandbox, .*: Hello, Hello, Hello$' holders
+  nixbox permissions hello-changed | grep -E '^yes +secrets +saved passwords$'
+  nixbox history
   touch $out
 ''

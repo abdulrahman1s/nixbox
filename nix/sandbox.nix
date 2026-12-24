@@ -39,6 +39,7 @@ let
       name = id;
       binPath = "bin/${command}";
       displayName = name;
+      recordAs = if cfg.activity.enable then id else null;
     } // special // {
       presets = presets ++ special.presets or [ ];
       extraBinNames = otherName ++ special.extraBinNames or [ ];

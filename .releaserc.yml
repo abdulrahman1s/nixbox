@@ -1,0 +1,22 @@
+# Versions and the changelog, from conventional commits (.github/workflows/release.yml).
+branches: [main]
+tagFormat: v${version}
+plugins:
+  - '@semantic-release/commit-analyzer'
+  - '@semantic-release/release-notes-generator'
+  - - '@semantic-release/changelog'
+    - changelogTitle: '# Changelog'
+  # Built with the new version in place, before anything is published.
+  - - '@semantic-release/exec'
+    - prepareCmd: .github/scripts/set-version.sh ${nextRelease.version} && .github/scripts/pack.sh dist
+  - - '@semantic-release/git'
+    - assets: [CHANGELOG.md, Cargo.toml, Cargo.lock]
+      message: 'chore(release): ${nextRelease.version} [skip ci]'
+  - - '@semantic-release/github'
+    - assets:
+        - path: dist/nixbox-x86_64-linux.tar.zst
+          label: Binary cache for x86_64-linux
+      # They would need the permission to write issues and pull requests.
+      successCommentCondition: false
+      failCommentCondition: false
+      releasedLabels: false

@@ -1,5 +1,9 @@
 pub mod pin;
+#[cfg(feature = "app")]
+pub mod record;
 
+#[cfg(feature = "app")]
+mod activity;
 #[cfg(feature = "app")]
 mod apps;
 #[cfg(feature = "app")]
