@@ -208,7 +208,7 @@ mod tests {
         names.sort_unstable();
         assert_eq!(names, ["Downloads", "Music", "network", "secrets"]);
         assert_eq!(
-            advice.reasons[&(PermissionKind::Preset, "network".into())],
+            advice.reasons[&(crate::structures::PermissionKind::Preset, "network".into())],
             "why"
         );
         assert_eq!(advice.summary, "Fits now.");

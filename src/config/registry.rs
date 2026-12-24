@@ -98,7 +98,7 @@ pub fn find_attribute(attribute: &str) -> Option<Arc<App>> {
 }
 
 #[cfg(test)]
-pub mod tests {
+mod tests {
     use super::*;
     use crate::config::Settings;
     use crate::structures::CATEGORIES;
