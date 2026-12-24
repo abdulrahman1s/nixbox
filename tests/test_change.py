@@ -46,6 +46,18 @@ class AnswerTest(unittest.TestCase):
     def test_a_good_answer(self):
         self.assertIsNone(self.problem())
 
+    def test_only_a_sandboxed_window_needs_a_display_preset(self):
+        self.assertIsNotNone(self.problem(presets=[]))
+        self.assertIsNone(self.problem(presets=[], sandbox=False))
+
+    def test_the_user_is_told_about_the_sandbox(self):
+        found = add.Found("a/b", "1", "v{v}", "b", "", False, {})
+        for sandbox, kind, told in ((True, "gui", "It runs in a sandbox"), (False, "gui", "opens windows and runs without a sandbox"),
+                                    (True, "cli", "terminal program (hex-tool) and runs without a sandbox")):
+            adder = add.Adder("a/b", Path("/x"), None, None, sandbox=sandbox, assistant=mock.Mock())
+            with mock.patch.object(add.Adder, "_diff", return_value=""):
+                self.assertIn(told, adder._propose(found, {**ANSWER, "kind": kind}, "hex-tool", None).text)
+
     def test_dangerous_packages_are_refused(self):
         for text in ("src = fetchurl { }", "builtins.readFile ./x", "import ./x", "outputHash = 1", "makeWrapper --add-flags --no-sandbox", "version = \"1.2.3\"",
                      "lib.readFile /x"):
@@ -274,6 +286,13 @@ class CheckoutTest(unittest.TestCase):
         self.run_changer(undo.Undoer, history.load(self.state)[0])
         self.assertEqual(len(listed()), 2)
         self.assertEqual(json.loads((self.repo / LOCAL).read_text()), {"tool": {"version": "1.0"}})
+
+    def test_added_apps_from_elsewhere(self):
+        basics = {"name": "Tool", "summary": "s", "command": "tool", "icon": "", "configDir": "", "dataDirs": []}
+        app = sources.added_app("tool", {**basics, "type": "npm", "aliases": ["t"]})
+        self.assertEqual((app.url("2"), app.file, app.added, app.aliases), ("https://registry.npmjs.org/tool/-/tool-2.tgz", LOCAL, True, ("tool", "t")))
+        app = sources.added_app("tool", {**basics, "repo": "o/tool", "asset": "tool-{v}", "extraFiles": {"icon": "a.png"}, "allNotes": False})
+        self.assertEqual((app.url("2"), app.extra, app.all_notes), ("https://github.com/o/tool/releases/download/v2/tool-2", {"icon": "a.png"}, False))
 
     def test_undo_keeps_what_came_after(self):
         self.remove("b")

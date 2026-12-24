@@ -323,7 +323,7 @@ class WriterRows(Gtk.ListBox):
 class AddDialog(ChangeDialog):
     def __init__(self, window, link=""):
         super().__init__(window, "Add an App", ADDING, 680)
-        self.link = link
+        self.link, self.sandbox = link, True
         self._form()
 
     def _form(self):
@@ -336,11 +336,13 @@ class AddDialog(ChangeDialog):
         self.entry.connect("entry-activated", lambda _row: self._start())
         listing = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, css_classes=["boxed-list"])
         listing.append(self.entry)
+        self.confined = Adw.SwitchRow(title="Sandbox", subtitle="Without it, an app with a window can read all your files", active=self.sandbox)
+        listing.append(self.confined)
         self.body.append(listing)
         self.writer = WriterRows()
         if self.writer.there:
             self.body.append(self.writer)
-        self.body.append(paragraph("Windowed apps run in a sandbox, and you see what they may use before you agree. "
+        self.body.append(paragraph("In the sandbox, you see what they may use before you agree. "
                                    "Terminal programs are not sandboxed. Only add projects you trust." if self.writer.there else
                                    "This needs Claude Code or Codex to write the package, and neither is installed.", ["dim-label", "caption"]))
         self.go_button = text_button("Add", self._start, ["pill", "suggested-action"])
@@ -365,8 +367,8 @@ class AddDialog(ChangeDialog):
     def _start(self):
         if not self.go_button.get_sensitive():
             return
-        self.link, assistant = self.entry.get_text().strip(), self.writer.chosen()
-        self.run(lambda emit, confirm: Adder(self.link, self.window.repo, emit, confirm, privileged=(engine.PKEXEC,),
+        self.link, self.sandbox, assistant = self.entry.get_text().strip(), self.confined.get_active(), self.writer.chosen()
+        self.run(lambda emit, confirm: Adder(self.link, self.window.repo, emit, confirm, sandbox=self.sandbox, privileged=(engine.PKEXEC,),
                                              control=self.window.new_control(), assistant=assistant), self._added)
 
     def _after_failure(self):

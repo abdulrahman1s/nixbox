@@ -25,7 +25,8 @@ class Fixer(PackageWriter):
         version = engine.read_pins(tree)[id]["version"]
         old = {**info}
         info.update(self.access or {})
-        previous = {"possible": True, "reason": "", "note": "", **{field: info[field] for field in ANSWERED}, "package": package}
+        previous = {"possible": True, "reason": "", "note": "", **{field: info[field] for field in ANSWERED},
+                    "sandbox": info.get("sandbox", True), "package": package}
         if problem := problem_with(previous, id, version, lambda _folder: False):
             raise UpdateError(problem[0].upper() + problem[1:])
         self._describe(tree, id, info, package)
@@ -79,5 +80,5 @@ class Fixer(PackageWriter):
             readme = sources.fetch(f"https://raw.githubusercontent.com/{info['repo']}/HEAD/README.md").decode(errors="replace")
         except SourceError:
             about, readme = {}, ""
-        found = Found(info["repo"], version, info["tag"], info["asset"], info["pattern"], info["listTags"], about, readme)
+        found = Found(info["repo"], version, info.get("tag", ""), info.get("asset", "not on GitHub"), info.get("pattern", ""), info.get("listTags", False), about, readme)
         return self._facts(id, found, self._inspect(tree, work, id))

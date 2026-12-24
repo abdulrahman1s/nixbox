@@ -6,30 +6,74 @@
 # app_updates/add.py, which also checks them, and can be edited by hand.
 #
 # Windowed apps run in the sandbox that `addedApps.sandbox` makes, with exactly
-# the presets and folders that app.json lists. Terminal tools run natively.
+# the presets and folders that app.json lists, unless it says `"sandbox": false`.
+# Terminal tools run natively.
+#
+# A folder without an app.json is a package of the user's own: it is neither
+# installed nor updated from here.
+#
+# The rest of the configuration finds the packages in `pkgs.addedApps.<id>`,
+# without a sandbox. A set of its own: an app called like a package of nixpkgs
+# must not replace that for everything that depends on it.
 { config, lib, pkgs, ... }:
 
 let
   cfg = config.programs.app-updates;
   root = cfg.source + "/${cfg.addedApps.directory}";
-  ids = lib.optionals (builtins.pathExists root)
+  packageIds = lib.optionals (builtins.pathExists root)
     (lib.attrNames (lib.filterAttrs (_: type: type == "directory") (builtins.readDir root)));
+  ids = lib.filter (id: builtins.pathExists (root + "/${id}/app.json")) packageIds;
   pins = lib.importJSON (cfg.source + "/${cfg.pins}");
+
+  describe = id: lib.importJSON (root + "/${id}/app.json");
+
+  # The release file, as app_updates/sources.py pins it.
+  sourceOf = pkgs: id:
+    let
+      app = describe id;
+      pin = pins.${id};
+      fill = builtins.replaceStrings [ "{v}" ] [ pin.version ];
+      type = app.type or "github";
+    in
+    {
+      src = pkgs.fetchurl {
+        url = {
+          github = "https://github.com/${app.repo}/releases/download/${fill app.tag}/${fill app.asset}";
+          npm = "https://registry.npmjs.org/${id}/-/${id}-${pin.version}.tgz";
+          claude-code = "https://downloads.claude.ai/claude-code-releases/${pin.version}/linux-x64/claude.zst";
+        }.${type} or (throw "added app ${id}: unknown type ${type}");
+        ${if pin ? hash then "hash" else "sha256"} = pin.hash or pin.sha256;
+      };
+      extraFiles = lib.mapAttrs
+        (name: path: pkgs.fetchurl {
+          url = "https://raw.githubusercontent.com/${app.repo}/${fill app.tag}/${path}";
+          hash = pin.${name};
+        })
+        (app.extraFiles or { });
+    };
+
+  # Each package.nix takes what it needs of these.
+  packageOf = pkgs: id:
+    let
+      package = import (root + "/${id}/package.nix");
+      release = lib.optionalAttrs (lib.elem id ids) {
+        inherit (sourceOf pkgs id) src extraFiles;
+        pin = pins.${id};
+        inherit (pins.${id}) version;
+      };
+    in
+    pkgs.callPackage package (builtins.intersectAttrs (lib.functionArgs package) release);
 
   load = id:
     let
-      app = lib.importJSON (root + "/${id}/app.json");
-      pin = pins.${id};
-      fill = builtins.replaceStrings [ "{v}" ] [ pin.version ];
-      src = pkgs.fetchurl {
-        url = "https://github.com/${app.repo}/releases/download/${fill app.tag}/${fill app.asset}";
-        inherit (pin) hash;
-      };
-      package = pkgs.callPackage (root + "/${id}/package.nix") { inherit src; inherit (pin) version; };
+      app = describe id;
+      inherit (sourceOf pkgs id) src;
+      package = pkgs.addedApps.${id};
       gui = app.kind == "gui";
+      confined = gui && app.sandbox or true;
       sandboxed = presets:
         if cfg.addedApps.sandbox == null
-        then throw "added app ${id} opens windows; set programs.app-updates.addedApps.sandbox"
+        then throw "added app ${id} opens windows; set programs.app-updates.addedApps.sandbox, or \"sandbox\": false in its app.json"
         else cfg.addedApps.sandbox {
           inherit id package presets;
           inherit (app) name command folders dataDirs;
@@ -38,10 +82,11 @@ let
     in
     {
       inherit src package;
+      install = app.install or true;
       dataDirs = lib.optional (app.configDir != "") ".config/${app.configDir}" ++ app.dataDirs;
       installed =
         assert lib.assertMsg (package.pname == id) "${cfg.addedApps.directory}/${id}: pname must be \"${id}\"";
-        if gui then sandboxed app.presets
+        if confined then sandboxed app.presets
         else package;
 
       # What the release file holds, for writing package.nix. Unpacked here
@@ -54,7 +99,7 @@ let
 
       # Starts the app in its sandbox on a hidden screen, before the user has
       # agreed to its permissions: without sound, camera or devices.
-      trial = if !gui then pkgs.writeText "${id}-no-trial" "" else
+      trial = if !confined then pkgs.writeText "${id}-no-trial" "" else
       pkgs.writeShellScript "${id}-trial" ''
         export PATH=${lib.makeBinPath [ pkgs.sway pkgs.bash pkgs.dbus pkgs.systemd pkgs.coreutils ]}:/run/wrappers/bin
         export TRY_PYTHON=${pkgs.python3}/bin/python3 TRY_DATA_DIRS=${pkgs.xdg-desktop-portal}/share
@@ -110,7 +155,8 @@ in
       description = ''
         Wraps a windowed app in a sandbox. The result must have
         `bin/<id>` and allow nothing beyond what it is given. Without it, only
-        terminal programs can be added. The README describes the arguments.
+        terminal programs and apps with `"sandbox": false` in their app.json
+        can be added. The README describes the arguments.
       '';
     };
     dataDirectories = lib.mkOption {
@@ -123,7 +169,8 @@ in
   config = lib.mkMerge [
     { programs.app-updates.addedApps.dataDirectories = lib.optionals cfg.enable (lib.concatMap (app: app.dataDirs) (lib.attrValues apps)); }
     (lib.mkIf cfg.enable {
-      environment.systemPackages = map (app: app.installed) (lib.attrValues apps);
+      nixpkgs.overlays = [ (final: _: { addedApps = lib.genAttrs packageIds (packageOf final); }) ];
+      environment.systemPackages = map (app: app.installed) (lib.filter (app: app.install) (lib.attrValues apps));
       # For app_updates/add.py: added apps by step.
       system.build.addedApps = apps;
     })

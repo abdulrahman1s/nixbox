@@ -2,7 +2,7 @@
 { self, nixpkgs, pkgs }:
 
 let
-  configure = settings: (nixpkgs.lib.nixosSystem {
+  evaluate = settings: nixpkgs.lib.nixosSystem {
     inherit (pkgs.stdenv.hostPlatform) system;
     modules = [
       self.nixosModules.default
@@ -13,43 +13,60 @@ let
         programs.app-updates = { enable = true; flake = "~/nixos"; source = ./example; } // settings;
       }
     ];
-  }).config;
+  };
+  configure = settings: (evaluate settings).config;
   claude = { type = "claude-code"; id = "claude"; name = "Claude Code"; package = "claude-code"; repo = "anthropics/claude-code"; };
 
-  config = configure {
+  system = evaluate {
     apps = [ claude ];
     persistRoot = "/persist";
     system = { enable = true; branch = "trunk"; };
     addedApps.sandbox = { id, presets, configDir, ... }: pkgs.writeShellScriptBin id "echo ${configDir} ${toString presets}";
   };
+  inherit (system) config;
   etc = config.environment.etc;
   apps = config.system.build.addedApps;
   failures = settings: map (entry: entry.message) (builtins.filter (entry: !entry.assertion) (configure settings).assertions);
 in
 assert config.programs.app-updates.addedApps.dataDirectories
   == [ ".config/hello-tool" ".local/share/hello-tool" ".config/hello-window" ".local/share/hello-window" ];
+# The rest of the configuration gets the packages themselves.
+assert builtins.attrNames system.pkgs.addedApps == [ "hello-library" "hello-plain" "hello-service" "hello-tool" "hello-window" ];
+assert system.pkgs.addedApps.hello-window.pname == "hello-window";
+# Without an app.json, a folder only holds a package; "install" can say the same of an app.
+assert !(apps ? hello-library);
+assert builtins.filter (nixpkgs.lib.hasPrefix "hello-") (map nixpkgs.lib.getName config.environment.systemPackages)
+  == [ "hello-plain" "hello-tool" "hello-window" ];
+assert apps.hello-service.src.url == "https://downloads.claude.ai/claude-code-releases/1.0/linux-x64/claude.zst";
+assert apps.hello-tool.src.url == "https://github.com/example/hello-tool/releases/download/v1.0/hello-tool.tar.gz";
+assert apps.hello-plain.src.url == "https://registry.npmjs.org/hello-plain/-/hello-plain-1.0.tgz";
+assert apps.hello-plain.package.picture.url == "https://raw.githubusercontent.com/example/hello-plain/v1.0/assets/hello.png";
 assert failures { apps = [ claude ]; } == [ ];
 assert builtins.length (failures { apps = [ (claude // { id = "unknown"; }) ]; }) == 1;
 assert builtins.length (failures { apps = [ claude claude ]; }) == 1;
-# A windowed app never runs without a sandbox.
+# A windowed app runs without a sandbox only when its app.json says so.
+assert (configure { }).system.build.addedApps.hello-plain.installed.pname == "hello-plain";
 assert !(builtins.tryEval (configure { }).system.build.addedApps.hello-window.installed.drvPath).success;
 
 pkgs.runCommand "app-updates-module-check" { nativeBuildInputs = [ pkgs.python3 pkgs.jq ]; } ''
   set -euo pipefail
   test "$(${apps.hello-window.installed}/bin/hello-window)" = "hello-window wayland audio"
   test "${apps.hello-tool.installed.pname}" = hello-tool
+  test "$(cat ${system.pkgs.addedApps.hello-library})" = "next to hello-tool"
+  test "$(${apps.hello-plain.installed}/bin/hello)" = plain
   # The hidden trial leaves out what the user has not agreed to yet.
   grep -q hello-window ${apps.hello-window.trial}
 
   cp ${etc."app-updates/installed.json".source} installed.json
-  jq -e '. == {"claude": "2.0.0", "hello-tool": "1.0", "hello-window": "1.0"}' installed.json
+  jq -e '. == {"claude": "2.0.0", "hello-plain": "1.0", "hello-service": "1.0", "hello-tool": "1.0", "hello-window": "1.0"}' installed.json
   export APP_UPDATES_CONFIG=${etc."app-updates/config.json".source} PYTHONPATH=${../.} PYTHONDONTWRITEBYTECODE=1
   python3 - <<'END'
   from pathlib import Path
   from app_updates import engine, github, sources
   from app_updates.settings import SETTINGS
   sources.register(Path("${./example}"))
-  assert [app.id for app in sources.APPS] == ["claude", "hello-tool", "hello-window"]
+  assert [app.id for app in sources.APPS] == ["claude", "hello-plain", "hello-service", "hello-tool", "hello-window"]
+  assert sources.find("hi").url("1.0") == "${apps.hello-plain.src.url}"
   assert sources.PIN_FILES == ("app-updates/versions.json",)
   assert engine.repo_path() == Path.home() / "nixos"
   assert 'nixosConfigurations."example"' in engine.SYSTEM_ATTR

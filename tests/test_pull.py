@@ -56,6 +56,20 @@ class PullTest(unittest.TestCase):
         self.assertEqual({name: entry["version"] for name, entry in json.loads((self.mine / PINS).read_text()).items()}, {"x": "2", "y": "4", "z": "2"})
         self.assertEqual(self.pull(rev).returncode, 0)  # already there
 
+    def test_a_versions_file_that_is_not_on_github_yet(self):
+        rev = self.publish()
+        self.addCleanup(mock.patch.stopall)
+        mock.patch(f"{__name__}.PINS", "versions.json").start()
+        self.write(self.mine, {PINS: self.pins(x="1")})
+        for staged in (False, True):
+            if staged:
+                git(self.mine, "reset", "-q", "--hard", "HEAD~1")
+                self.write(self.mine, {PINS: self.pins(x="1")})
+                git(self.mine, "add", PINS)
+            done = self.pull(rev)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertEqual((git(self.mine, "rev-parse", "HEAD"), json.loads((self.mine / PINS).read_text())), (rev, {"x": {"version": "1"}}))
+
     def test_a_conflict_changes_nothing(self):
         rev, before = self.publish(), git(self.mine, "rev-parse", "HEAD")
         self.write(self.mine, {"a.nix": "1\n2\n3\n4\n5\n6\nmine\n"})

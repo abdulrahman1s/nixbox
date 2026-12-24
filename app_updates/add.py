@@ -176,7 +176,8 @@ with a Nix expression and a few settings. There are no tools; think it through, 
 started automatically. If that fails you get the error and correct your answer.
 
 # package.nix
-A function for callPackage. Its arguments are nixpkgs attributes plus `src` (the release file, already downloaded) and `version`:
+A function for callPackage. Its arguments are nixpkgs attributes plus `src` (the release file, already downloaded) and `version`. \
+Only when an existing package.nix takes `extraFiles`, further files of the project, keep using it:
 
 {{ lib, stdenv, src, version, dpkg, autoPatchelfHook, wrapGAppsHook3, gtk3, webkitgtk_4_1 }}:
 stdenv.mkDerivation {{
@@ -303,7 +304,7 @@ def problem_with(answer, id, version, taken):
     unknown = set(answer["presets"]) - set(PRESETS) or set(answer["folders"]) - set(FOLDERS)
     if unknown:
         return f"unknown presets or folders: {', '.join(sorted(unknown))}"
-    if answer["kind"] == "gui" and not {"wayland", "x11"} & set(answer["presets"]):
+    if answer["kind"] == "gui" and answer.get("sandbox", True) and not {"wayland", "x11"} & set(answer["presets"]):
         return "a windowed app needs the wayland or the x11 preset"
     if answer["kind"] == "cli" and (answer["presets"] or answer["folders"]):
         return "a cli program has no presets and no folders"
@@ -372,7 +373,7 @@ class PackageWriter(Changer):
         """Start a windowed app in its own sandbox on a hidden screen (try_app.py).
         Returns what went wrong, or None."""
         self.trial = {}
-        if info["kind"] != "gui":
+        if info["kind"] != "gui" or not info.get("sandbox", True):
             return None
         try:
             self.trial = json.loads(self._query([str((work / "app-3").resolve())], work, "the trial failed")[0])
@@ -422,8 +423,9 @@ class PackageWriter(Changer):
             if problem:
                 self._tell_problem(problem)
                 continue
-            if answer["kind"] == "gui" and not SETTINGS.sandbox:
-                raise UpdateError(f"{answer['name']} opens windows, and your configuration has no sandbox for such apps (addedApps.sandbox); nothing was changed")
+            if answer["kind"] == "gui" and info.get("sandbox", True) and not SETTINGS.sandbox:
+                raise UpdateError(f"{answer['name']} opens windows, and your configuration has no sandbox for such apps (addedApps.sandbox); nothing was changed. "
+                                  "It can be added without one, if you trust it")
             for field in ANSWERED:
                 info[field] = answer[field].strip() if isinstance(answer[field], str) else list(dict.fromkeys(answer[field]))
             self._describe(tree, id, info, answer["package"])
@@ -437,9 +439,10 @@ class PackageWriter(Changer):
 
 
 class Adder(PackageWriter):
-    def __init__(self, link, *args, **options):
+    def __init__(self, link, *args, sandbox=True, **options):
+        """`sandbox`: whether it gets one if it opens windows."""
         super().__init__(*args, **options)
-        self.link = link
+        self.link, self.sandbox = link, sandbox
 
     def _change(self, tree, work, before):
         if not self.assistant:
@@ -457,6 +460,8 @@ class Adder(PackageWriter):
 
         info = {"name": found.repo.split("/")[1], "summary": "", "kind": "cli", "command": id, "icon": "", "repo": found.repo, "tag": found.tag,
                 "asset": found.asset, "pattern": found.pattern, "listTags": found.list_tags, "presets": [], "folders": [], "configDir": "", "dataDirs": []}
+        if not self.sandbox:
+            info["sandbox"] = False
         app = sources.added_app(id, info)
         self.emit("found", name=f"{found.repo.split('/')[1]} {found.version}")
         try:
@@ -473,7 +478,7 @@ class Adder(PackageWriter):
         self.emit("inspecting")
         facts = self._facts(id, found, self._inspect(tree, work, id))
         answer = self._write_package(tree, work, id, info, found.repo, found.version, facts)
-        if answer["kind"] == "cli":
+        if answer["kind"] == "cli" or not self.sandbox:
             self._no_command_twice([path.name for path in (work / "app/bin").iterdir()], answer["name"])
         self.emit("proving")
         listing = before.result()
@@ -496,13 +501,15 @@ class Adder(PackageWriter):
     def _propose(self, found, answer, id, system):
         text = [f"{answer['summary']}. Version {found.version}, from github.com/{found.repo} "
                 f"({found.about.get('stargazers_count', 0):,} stars)."]
-        if answer["kind"] == "gui":
+        confined = answer["kind"] == "gui" and self.sandbox
+        if confined:
             access = [ACCESS[name] for name in answer["presets"] if name in ACCESS] + [f"your {folder} folder" for folder in answer["folders"]]
             if self.trial_text():
                 text.append(self.trial_text())
             text.append("It runs in a sandbox. " + (f"It can use: {', '.join(access)}." if access else "It gets no internet, sound or folders of yours."))
         else:
-            text.append(f"It is a terminal program ({answer['command']}) and runs without a sandbox, so it can read your files. Add it only if you trust the project.")
+            what = "It opens windows" if answer["kind"] == "gui" else f"It is a terminal program ({answer['command']})"
+            text.append(f"{what} and runs without a sandbox, so it can read your files. Add it only if you trust the project.")
         if answer["note"].strip():
             text.append(answer["note"].strip()[:400])
         others = [change for change in engine.other_changes(self._diff(system), [])
@@ -510,5 +517,5 @@ class Adder(PackageWriter):
         if others:
             text.append(f"This also removes: {', '.join(others[:8])}.")
         kept = [f".config/{answer['configDir']}"] * bool(answer["configDir"]) + answer["dataDirs"]
-        details = f"{answer['package'].rstrip()}\n\nPresets: {', '.join(answer['presets']) or 'none'}\nKept folders: {', '.join(kept) or 'none'}"
+        details = f"{answer['package'].rstrip()}\n\nPresets: {', '.join(answer['presets']) or 'none' if confined else 'no sandbox'}\nKept folders: {', '.join(kept) or 'none'}"
         return Proposal(f"Add {answer['name']}?", "\n\n".join(text), "Add", (f"Written by {self.assistant.name}", details))

@@ -162,6 +162,9 @@ class App:
     aliases: tuple = ()
     # Pinned for the flake's package outputs, but not installed here.
     hidden: bool = False
+    added: bool = False  # from the added-apps folder
+    # Other files of the tagged source that the package needs: {pin field: path}.
+    extra: dict = field(default_factory=dict)
 
     @property
     def pname(self):
@@ -172,6 +175,9 @@ class App:
 
     def resolve(self, version):
         raise NotImplementedError
+
+    def _extra_pins(self, version):
+        return {name: prefetch_hash(f"https://raw.githubusercontent.com/{self.repo}/{self.tag.format(v=version)}/{path}") for name, path in self.extra.items()}
 
     def url(self, version):
         raise NotImplementedError
@@ -236,9 +242,6 @@ class GitHubApp(App):
     pattern: str = r"\d+(?:\.\d+)+"
     # Off where nightly builds are tagged like releases.
     all_notes: bool = True
-    # Other files of the tagged source that the package needs: {pin field: path}.
-    extra: dict = field(default_factory=dict)
-    added: bool = False  # from the added-apps folder
 
     def _version(self, tag):
         return tag_version(tag, self.tag, self.pattern)
@@ -292,10 +295,7 @@ class GitHubApp(App):
 
     def resolve(self, version):
         download = self._download(version)
-        pin = {"version": version, "hash": download.hash}
-        for key, path in self.extra.items():
-            pin[key] = prefetch_hash(f"https://raw.githubusercontent.com/{self.repo}/{self.tag.format(v=version)}/{path}")
-        return Release(pin, [download])
+        return Release({"version": version, "hash": download.hash, **self._extra_pins(version)}, [download])
 
 
 @dataclass(eq=False)
@@ -380,11 +380,15 @@ class NpmApp(App):
         integrity = self._package(version)["dist"].get("integrity") or ""
         if not re.fullmatch(r"sha512-[A-Za-z0-9+/]{86}==", integrity):
             raise SourceError("the npm release has no valid checksum")
-        return Release({"version": version, "hash": integrity}, [Download(self.url(version), integrity)])
+        return Release({"version": version, "hash": integrity, **self._extra_pins(version)}, [Download(self.url(version), integrity)])
 
 
 KINDS = {"github": GitHubApp, "npm": NpmApp, "claude-code": Claude, "chatgpt": ChatGPT}
 NAMES = {"listTags": "list_tags", "allNotes": "all_notes", "extraFiles": "extra"}  # in JSON: in this file
+
+
+# What an app.json may say about its releases, as in the module's `apps`.
+RELEASE = ("type", "repo", "tag", "asset", "pattern", "listTags", "allNotes", "extraFiles")
 
 
 def define(info):
@@ -402,8 +406,11 @@ APPS = [define(info) for info in SETTINGS.apps]
 
 def added_app(id, info):
     """The app that an added-apps/<id>/app.json describes."""
-    return GitHubApp(id, info["name"], info["summary"], file=LOCAL, icon=info["icon"] or None, aliases=(info["command"],),
-                     repo=info["repo"], tag=info["tag"], asset=info["asset"], pattern=info["pattern"], list_tags=info["listTags"], added=True)
+    given = {name: info[name] for name in RELEASE if name in info}
+    app = define({**given, "id": id, "name": info["name"], "summary": info["summary"], "icon": info["icon"] or None, "pins": "local",
+                  "aliases": [info["command"], *info.get("aliases", ())]})
+    app.added = True
+    return app
 
 
 def register(repo):
@@ -413,7 +420,7 @@ def register(repo):
     for file in sorted((repo / ADDED).glob("*/app.json")):
         try:
             found[file.parent.name] = added_app(file.parent.name, json.loads(file.read_text()))
-        except (OSError, ValueError, KeyError, TypeError):
+        except (OSError, ValueError, KeyError, TypeError, SourceError):
             continue  # Nix reports what is wrong with it
     APPS[:] = [app for app in APPS if not getattr(app, "added", False) or app.id in found]
     known = {app.id for app in APPS}

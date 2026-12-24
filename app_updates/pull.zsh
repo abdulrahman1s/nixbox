@@ -121,7 +121,9 @@ _pull() {
     fi
 
     if (( $#set_aside + $#untracked )); then
-      git -C "$flake" show "HEAD:$versions" > "$backup/parts/versions-base.json" || return
+      # A versions file that was never committed has no base.
+      git -C "$flake" show "HEAD:$versions" > "$backup/parts/versions-base.json" 2>/dev/null \
+        || print -r -- '{}' > "$backup/parts/versions-base.json" || return
       for file in "${set_aside[@]}" "${untracked[@]}"; do
         command mkdir -p -- "$backup/mine/${file:h}" \
           && command cp -- "$flake/$file" "$backup/mine/$file" || return
@@ -155,6 +157,9 @@ _pull() {
       print -r -- "Merged your edits to $file with the update."
     done
     if (( ${set_aside[(Ie)$versions]} )); then
+      if [[ ! -e "$flake/$versions" ]]; then
+        command mkdir -p -- "$flake/${versions:h}" && print -r -- '{}' > "$flake/$versions" || return
+      fi
       if ! _merge_versions "$backup/parts/versions-base.json" \
           "$backup/mine/$versions" "$flake/$versions" > "$backup/parts/versions.json" \
           || ! command cp -- "$backup/parts/versions.json" "$flake/$versions"; then

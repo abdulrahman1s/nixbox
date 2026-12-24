@@ -1,0 +1,5 @@
+{
+  "name": "Hello", "summary": "Says hello", "kind": "cli", "install": false, "command": "hello", "icon": "",
+  "type": "claude-code", "repo": "example/hello-service",
+  "presets": [], "folders": [], "configDir": "", "dataDirs": []
+}

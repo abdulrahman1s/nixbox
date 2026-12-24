@@ -1,0 +1,5 @@
+{
+  "name": "Hello", "summary": "Says hello", "kind": "gui", "sandbox": false, "command": "hello", "icon": "",
+  "type": "npm", "repo": "example/hello-plain", "tag": "v{v}", "extraFiles": { "picture": "assets/hello.png" }, "aliases": ["hi"],
+  "presets": [], "folders": [], "configDir": "", "dataDirs": []
+}

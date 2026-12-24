@@ -44,8 +44,9 @@ each one can be undone.
 - **AI only writes text.** The assistant gets no tools. Its package may not
   download, import or read files, is checked, built in Nix's build sandbox, and
   shown to you before it is installed.
-- **Windowed apps need a sandbox.** An added app gets only the permissions you
-  saw. Terminal programs run without one, and you are told so.
+- **Windowed apps get a sandbox.** An added app gets only the permissions you
+  saw. Terminal programs run without one, and so does an app you choose to add
+  that way. You are told each time.
 
 ## Install
 
@@ -183,8 +184,12 @@ This needs [Claude Code](https://claude.com/claude-code) or
 [Codex](https://github.com/openai/codex), installed and signed in. The app lands
 in `added-apps/<id>/` in your configuration, as files you can read and edit.
 
-Terminal programs work right away. For apps with a window, say how to sandbox
-them. The function gets the app and its permissions, and returns a package with
+Terminal programs work right away. An app with a window needs a sandbox, or your
+word that it may do without.
+
+### With a sandbox
+
+Say once how to make one. The function gets the app and its permissions, and returns a package with
 `bin/<id>`:
 
 ```nix
@@ -209,6 +214,89 @@ see [`sandboxed-apps/nixpak`](https://github.com/abdulrahman1s/nix-config/tree/m
 > [!IMPORTANT]
 > The function is what enforces the permissions the window shows. Anything it
 > allows beyond them, an added app gets without you being told.
+
+### Without a sandbox
+
+For an app that has to reach all your files, or when you have no sandbox to
+offer. It then runs like any other installed program:
+
+```console
+$ app-updates add --no-sandbox https://github.com/owner/project
+```
+
+In the window, turn off **Sandbox**. For an app you already have, write
+`"sandbox": false` in its `app.json`.
+
+### Use the packages elsewhere
+
+Every added app is also in `pkgs.addedApps`, for services, wrappers and other
+packages:
+
+```nix
+{ pkgs, ... }: {
+  systemd.user.services.my-tool.serviceConfig.ExecStart =
+    "${pkgs.addedApps.my-tool}/bin/my-tool serve";
+}
+```
+
+This is the package itself, never the sandboxed version. That one is
+`config.system.build.addedApps.<id>.installed`. The apps are installed already,
+so there is no need to list them in `environment.systemPackages`.
+
+### Move your own packages in
+
+Put a package you wrote in `added-apps/<id>/`, and it updates like the others.
+Let Git know the new files.
+
+`package.nix` is a function for `callPackage` that also takes `src`, the
+release file, and `version`. Its `pname` must be the folder's name:
+
+```nix
+{ stdenv, src, version }:
+stdenv.mkDerivation {
+  pname = "hyperfine";
+  inherit src version;
+  installPhase = "install -Dm755 hyperfine -t $out/bin";
+}
+```
+
+`app.json` says where releases are and how the app is installed:
+
+```json
+{
+  "name": "Hyperfine",
+  "summary": "Command-line benchmarks",
+  "kind": "cli",
+  "command": "hyperfine",
+  "icon": "",
+  "repo": "sharkdp/hyperfine",
+  "asset": "hyperfine-v{v}-x86_64-unknown-linux-musl.tar.gz",
+  "tag": "v{v}",
+  "presets": [],
+  "folders": [],
+  "configDir": "",
+  "dataDirs": []
+}
+```
+
+The pin goes in the versions file, as in [Pin an app](#pin-an-app). Remove the
+app from `programs.app-updates.apps` if it was there.
+
+| Optional field | Default | |
+| --- | --- | --- |
+| `sandbox` | `true` | `false` runs an app with a window without a sandbox |
+| `type` | `"github"` | `"npm"` takes the npm package called like the folder; `asset` is not needed then |
+| `extraFiles` | | More files of the source: with `{ "logo": "assets/logo.png" }`, `package.nix` also takes `extraFiles` and uses `extraFiles.logo`. The pin holds the hash as `logo` |
+| `tag`, `pattern`, `listTags`, `allNotes`, `aliases` | | As for [pinned apps](#pin-an-app) |
+
+| `install` | `true` | `false` when your configuration installs it in its own way, from `pkgs.addedApps`. It is updated all the same |
+
+`"type": "claude-code"` is the third type. Its pin holds a `sha256`; take `pin` in
+`package.nix` to read it.
+
+A folder with only a `package.nix` is a package of your own, such as a script or
+something built from source. It is in `pkgs.addedApps` too, but is neither
+installed nor updated.
 
 ## System updates
 
@@ -290,7 +378,7 @@ programs.app-updates.persistRoot = "/persist";
 | `app-updates check` | List apps and newer versions |
 | `app-updates update <app>…` or `--all` | Update apps |
 | `app-updates notes <app>` | What changed since your version |
-| `app-updates add <link>` | Add an app from GitHub |
+| `app-updates add <link>` | Add an app from GitHub; `--no-sandbox` lets it run without one |
 | `app-updates fix <app> "<problem>"` | Have an added app repaired |
 | `app-updates remove <app>` | Take an app out of your configuration |
 | `app-updates system` | Install the system update |

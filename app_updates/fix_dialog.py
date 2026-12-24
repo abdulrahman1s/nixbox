@@ -50,7 +50,7 @@ class FixDialog(ChangeDialog):
         if self.writer.there:
             self.body.append(self.writer)
         self.switches = {}
-        if self.info["kind"] == "gui":
+        if self.info["kind"] == "gui" and self.info.get("sandbox", True):
             self._access_rows()
         self.fix_button = text_button(f"Fix with {self.writer.now().name}" if self.writer.there else "Fix", self._fix, ["pill", "suggested-action"])
         if self.writer.there:

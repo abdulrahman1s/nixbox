@@ -10,5 +10,14 @@
   "hello-window": {
     "version": "1.0",
     "hash": "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+  },
+  "hello-plain": {
+    "version": "1.0",
+    "hash": "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+    "picture": "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+  },
+  "hello-service": {
+    "version": "1.0",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
   }
 }

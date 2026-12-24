@@ -331,7 +331,7 @@ def change(make, args):
 
 def command_add(args):
     from .add import Adder
-    name, command, next_boot = change(lambda *given, **options: Adder(args.link, *given, **options), args)
+    name, command, next_boot = change(lambda *given, **options: Adder(args.link, *given, sandbox=not args.no_sandbox, **options), args)
     print(f"{name} is installed." + (f" Run it with: {command}" if command else "") + (" Restart first." if next_boot else ""))
 
 
@@ -423,6 +423,7 @@ def main():
     commands.add_parser("github", help="show new commits and the state of CI and the cache").set_defaults(run=command_github)
     adding = commands.add_parser("add", help="add an app from its GitHub page")
     adding.add_argument("link", help="for example https://github.com/sharkdp/hyperfine")
+    adding.add_argument("--no-sandbox", action="store_true", help="let it run without a sandbox even if it opens windows; it can then read your files")
     adding.set_defaults(run=command_add)
     removing = commands.add_parser("remove", help="remove an installed app")
     removing.add_argument("name", metavar="app")
