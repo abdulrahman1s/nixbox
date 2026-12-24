@@ -1,0 +1,71 @@
+[package]
+name = "nixbox"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.92"
+description = "An app store for your NixOS configuration, with permissions"
+license = "MIT"
+repository = "https://github.com/abdulrahman1s/nixbox"
+publish = false
+default-run = "nixbox"
+
+[features]
+default = ["app"]
+# The program itself. Without it only nixbox-pin is built, which needs neither
+# GTK nor any other library of the system.
+app = [
+  "dep:adw", "dep:async-channel", "dep:brotli-decompressor", "dep:bzip2", "dep:clap", "dep:ctrlc",
+  "dep:gtk", "dep:liblzma", "dep:rusqlite", "dep:rustix", "dep:similar", "dep:tempfile", "dep:zstd",
+]
+
+[[bin]]
+name = "nixbox"
+path = "src/main.rs"
+required-features = ["app"]
+
+[[bin]]
+name = "nixbox-pin"
+path = "src/bin/pin.rs"
+
+# These two run for the module, see nix/added-apps.nix.
+[[bin]]
+name = "nixbox-inspect"
+path = "src/bin/inspect.rs"
+required-features = ["app"]
+
+[[bin]]
+name = "nixbox-try"
+path = "src/bin/try.rs"
+required-features = ["app"]
+
+[dependencies]
+base64 = "0.23"
+fancy-regex = "0.22"
+flate2 = "1.1"
+serde = { version = "1", features = ["derive"] }
+# Versions files keep the order of their entries.
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
+sha2 = "0.11"
+ureq = { version = "3.6", default-features = false, features = ["platform-verifier", "rustls"] }
+
+adw = { package = "libadwaita", version = "0.9", features = ["v1_7"], optional = true }
+async-channel = { version = "2", optional = true }
+brotli-decompressor = { version = "6", optional = true }
+bzip2 = { version = "0.6", optional = true }
+clap = { version = "4", features = ["derive"], optional = true }
+ctrlc = { version = "3", features = ["termination"], optional = true }
+gtk = { package = "gtk4", version = "0.11", features = ["v4_16"], optional = true }
+liblzma = { version = "0.4", optional = true }
+rusqlite = { version = "0.44", optional = true }
+rustix = { version = "1", features = ["event", "fs", "process"], optional = true }
+similar = { version = "3", optional = true }
+tempfile = { version = "3", optional = true }
+zstd = { version = "0.14", features = ["pkg-config"], optional = true }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = "debuginfo"
