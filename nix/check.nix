@@ -32,6 +32,8 @@ let
   person = { users.users.alice = { isNormalUser = true; uid = 1000; }; };
   # As most people have it: Nixbox's own sandbox, and a home folder that stays.
   usual = (evaluateWith [ person ] { }).config;
+  # With the history of what apps use.
+  recorded = (evaluateWith [ person ] { activity = { enable = true; keepDays = 30; }; }).config;
   # With the home folder emptied at boot.
   emptied = (evaluateWith [ person impermanence.nixosModules.impermanence ] { impermanence.enable = true; }).config;
   kept = emptied.environment.persistence."/persist".users.alice;
@@ -69,6 +71,9 @@ assert usual.programs.nixbox.user == "alice" && usual.programs.nixbox.persistRoo
 assert usual.system.build.addedApps.hello-window.installed.presets == [ "wayland" "audio" "controller" ];
 assert lib.hasInfix "sandbox-controller-node" usual.services.udev.extraRules;
 assert !(usual.systemd.services ? sandbox-hidraw-devices);
+# Nothing is recorded unless asked for, and then every sandboxed app is known by its scope.
+assert !(usual.systemd.user.services ? nixbox-record) && (builtins.fromJSON usual.environment.etc."nixbox/config.json".text).activity == null;
+assert lib.hasSuffix "/bin/nixbox-record" recorded.systemd.user.services.nixbox-record.serviceConfig.ExecStart;
 # Nobody to give a controller to, and no impermanence module: said in words.
 assert builtins.length (failures { }) == 1;
 assert lib.any (lib.hasInfix "nix-community/impermanence") (failures { user = "alice"; impermanence.enable = true; });
@@ -88,6 +93,11 @@ pkgs.runCommand "nixbox-module-check" { nativeBuildInputs = [ pkgs.python3 pkgs.
   test -x ${usual.system.build.addedApps.hello-window.installed}/bin/hello-window
   # The hidden trial leaves out what the user has not agreed to yet.
   grep -q hello-window ${apps.hello-window.trial}
+
+  grep -q app-nixbox-hello-window- "$(readlink -f ${recorded.system.build.addedApps.hello-window.installed}/bin/hello-window)"
+  ! grep -q app-nixbox- "$(readlink -f ${usual.system.build.addedApps.hello-window.installed}/bin/hello-window)"
+  jq -e '.activity | .keepDays == 30 and .apps["hello-window"].name == "hello" and (.apps["hello-window"].package | startswith("/nix/store/"))
+    and (.apps["hello-window"].data | index(".config/hello-window") != null) and (.apps | has("hello-tool"))' ${recorded.environment.etc."nixbox/config.json".source}
 
   cp ${etc."nixbox/installed.json".source} installed.json
   jq -e '. == {"claude": "2.0.0", "hello-changed": "${system.pkgs.hello.version}", "hello-nixpkgs": "${system.pkgs.hello.version}", "hello-commit": "0-unstable-2026-01-02.0304", "hello-editor": "1.0", "hello-page": "1.0", "hello-plain": "1.0",

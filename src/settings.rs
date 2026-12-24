@@ -2,6 +2,7 @@
 //!
 //! Everything that differs between two configurations is in this file.
 
+use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use serde::Deserialize;
@@ -31,6 +32,8 @@ pub struct Settings {
     pub permissions: Map<String, Value>,
     /// Where a home folder that is emptied at boot keeps its data.
     pub persist_root: Option<String>,
+    /// What is recorded about apps, None when nothing is (recorder.rs).
+    pub activity: Option<Activity>,
     /// The system update, None when it is off.
     pub system: Option<System>,
 }
@@ -47,6 +50,7 @@ impl Default for Settings {
             sandbox: false,
             permissions: Map::new(),
             persist_root: None,
+            activity: None,
             system: None,
         }
     }
@@ -63,6 +67,32 @@ pub struct System {
     pub update_workflow: Option<String>,
     pub prefetched: Option<String>,
     pub prefetched_system: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Activity {
+    /// Days after which it is forgotten.
+    pub keep_days: u32,
+    /// By id.
+    pub apps: BTreeMap<String, InstalledApp>,
+}
+
+impl Default for Activity {
+    fn default() -> Self {
+        Activity { keep_days: 90, apps: BTreeMap::new() }
+    }
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct InstalledApp {
+    /// What its sandbox is called.
+    pub name: Option<String>,
+    /// Store path.
+    pub package: String,
+    /// Its files and folders in the home folder.
+    pub data: Vec<String>,
 }
 
 impl Settings {

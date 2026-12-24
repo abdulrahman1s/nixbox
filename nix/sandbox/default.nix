@@ -138,6 +138,7 @@ let
     , pathBinding ? null
     , separateUser ? null
     , resourceLimits ? null
+    , recordAs ? null
     , extraBinNames ? [ ]
     , exportDesktopFiles ? true
     , desktopFile ? null
@@ -242,6 +243,8 @@ let
 
       launcher = mkLauncher {
         inherit name appId resourceLimits;
+        # An app with its own user has a service for every start.
+        recordAs = if separateUser == null then recordAs else null;
         homeFiles = persistFiles persist;
         inherit (selected.launcher) wayland x11 portals systemBusTalk;
         target = if separateUser == null then nixpakLauncher else separate.client;
@@ -264,6 +267,7 @@ let
         nativeBuildInputs = [ pkgs.desktop-file-utils pkgs.python3 ];
         passthru = {
           inherit appId;
+          sandboxName = name;
           # The script that carries the bubblewrap and D-Bus proxy arguments;
           # the tests read them from here.
           inherit nixpakLauncher;

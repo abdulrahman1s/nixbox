@@ -15,7 +15,7 @@ default = ["app"]
 # GTK nor any other library of the system.
 app = [
   "dep:adw", "dep:async-channel", "dep:brotli-decompressor", "dep:bzip2", "dep:clap", "dep:ctrlc",
-  "dep:gtk", "dep:liblzma", "dep:rusqlite", "dep:rustix", "dep:similar", "dep:tempfile", "dep:zstd",
+  "dep:gtk", "dep:liblzma", "dep:pangocairo", "dep:rusqlite", "dep:rustix", "dep:similar", "dep:tempfile", "dep:zstd",
 ]
 
 [[bin]]
@@ -38,6 +38,11 @@ name = "nixbox-try"
 path = "src/bin/try.rs"
 required-features = ["app"]
 
+[[bin]]
+name = "nixbox-record"
+path = "src/bin/record.rs"
+required-features = ["app"]
+
 [dependencies]
 base64 = "0.23"
 fancy-regex = "0.22"
@@ -55,6 +60,7 @@ bzip2 = { version = "0.6", optional = true }
 clap = { version = "4", features = ["derive"], optional = true }
 ctrlc = { version = "3", features = ["termination"], optional = true }
 gtk = { package = "gtk4", version = "0.11", features = ["v4_16"], optional = true }
+pangocairo = { version = "0.22", optional = true }
 liblzma = { version = "0.4", optional = true }
 rusqlite = { version = "0.44", optional = true }
 rustix = { version = "1", features = ["event", "fs", "process"], optional = true }
