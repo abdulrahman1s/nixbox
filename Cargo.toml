@@ -27,17 +27,6 @@ required-features = ["app"]
 name = "nixbox-pin"
 path = "src/bin/pin.rs"
 
-# These two run for the module, see nix/added-apps.nix.
-[[bin]]
-name = "nixbox-inspect"
-path = "src/bin/inspect.rs"
-required-features = ["app"]
-
-[[bin]]
-name = "nixbox-try"
-path = "src/bin/try.rs"
-required-features = ["app"]
-
 [dependencies]
 base64 = "0.23"
 fancy-regex = "0.22"

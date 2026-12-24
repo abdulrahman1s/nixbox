@@ -116,7 +116,8 @@ fn claude_models(folder: &Path) -> Vec<Model> {
 /// too, except its internal ones; they come last.
 fn codex_models(folder: &Path) -> Vec<Model> {
     let listed = read(&folder.join("models_cache.json")).unwrap_or_default();
-    let mut models: Vec<&Value> = listed["models"].as_array().into_iter().flatten().filter(|model| !js::text(model, "slug").is_empty() && !js::text(model, "slug").starts_with("codex-")).collect();
+    let mut models: Vec<&Value> =
+        listed["models"].as_array().into_iter().flatten().filter(|model| !js::text(model, "slug").is_empty() && !js::text(model, "slug").starts_with("codex-")).collect();
     models.sort_by_key(|model| js::text(model, "visibility") != "list");
     let model = |model: &Value| {
         let id = js::text(model, "slug");
@@ -192,7 +193,8 @@ pub fn question(chosen: &Choice, prompt: &str, pictures: &[Vec<u8>]) -> String {
     if chosen.assistant != Assistant::Claude || pictures.is_empty() {
         return prompt.into();
     }
-    let picture = |data: &Vec<u8>| json!({"type": "image", "source": {"type": "base64", "media_type": format!("image/{}", picture_type(data)), "data": BASE64_STANDARD.encode(data)}});
+    let picture =
+        |data: &Vec<u8>| json!({"type": "image", "source": {"type": "base64", "media_type": format!("image/{}", picture_type(data)), "data": BASE64_STANDARD.encode(data)}});
     let mut content: Vec<Value> = pictures.iter().map(picture).collect();
     content.push(json!({"type": "text", "text": prompt}));
     js::ascii(&json!({"type": "user", "message": {"role": "user", "content": content}})) + "\n"
@@ -215,7 +217,13 @@ pub fn request(chosen: &Choice, system: &str, schema: &Value, folder: &Path, way
     let mut words: Vec<String> = Vec::new();
     let mut add = |given: &[&str]| words.extend(given.iter().map(|&word| word.to_owned()));
     if chosen.assistant == Assistant::Claude {
-        let model = if !chosen.model.is_empty() { &chosen.model } else if way.hard { "opus" } else { "sonnet" };
+        let model = if !chosen.model.is_empty() {
+            &chosen.model
+        } else if way.hard {
+            "opus"
+        } else {
+            "sonnet"
+        };
         add(&["claude", "-p", "--model", model]);
         if !chosen.effort.is_empty() {
             add(&["--effort", &chosen.effort]);
@@ -242,7 +250,13 @@ pub fn request(chosen: &Choice, system: &str, schema: &Value, folder: &Path, way
     if !chosen.model.is_empty() {
         add(&["--model", &chosen.model]);
     }
-    let effort = if !chosen.effort.is_empty() { &chosen.effort } else if way.hard { "xhigh" } else { "high" };
+    let effort = if !chosen.effort.is_empty() {
+        &chosen.effort
+    } else if way.hard {
+        "xhigh"
+    } else {
+        "high"
+    };
     add(&["-c", "web_search=disabled", "-c", &format!("model_reasoning_effort={effort}"), "-c", "model_reasoning_summary=detailed"]);
     add(&["-c", &format!("developer_instructions={}", js::ascii(&system)), "--output-schema", &file.to_string_lossy(), "-"]);
     Ok(words)

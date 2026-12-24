@@ -126,7 +126,8 @@ pub fn after(archives: &[Archive], bad: &[String]) -> HashSet<String> {
     let mut late: HashSet<String> = bad.iter().cloned().collect();
     let needs: Vec<(&String, Vec<String>)> = archives.iter().map(|archive| (&archive.path, archive.details().needs)).collect();
     loop {
-        let found: Vec<String> = needs.iter().filter(|(path, wanted)| !late.contains(*path) && wanted.iter().any(|need| late.contains(need))).map(|(path, _)| (*path).clone()).collect();
+        let found: Vec<String> =
+            needs.iter().filter(|(path, wanted)| !late.contains(*path) && wanted.iter().any(|need| late.contains(need))).map(|(path, _)| (*path).clone()).collect();
         if found.is_empty() {
             break;
         }
@@ -533,7 +534,8 @@ mod tests {
     fn what_needs_a_bad_file_comes_later() {
         let case = Case::new();
         let long = |name: &str| format!("{}-{name}", name.repeat(32));
-        let archives = [("a", "a"), ("b", "a"), ("c", "b"), ("d", "")].map(|(name, need)| case.archive(name, b"", None, &if need.is_empty() { String::new() } else { long(need) }, None));
+        let archives =
+            [("a", "a"), ("b", "a"), ("c", "b"), ("d", "")].map(|(name, need)| case.archive(name, b"", None, &if need.is_empty() { String::new() } else { long(need) }, None));
         assert_eq!(after(&archives, &[archives[0].path.clone()]), HashSet::from([archives[1].path.clone(), archives[2].path.clone()]));
         assert!(after(&archives, &[]).is_empty());
     }

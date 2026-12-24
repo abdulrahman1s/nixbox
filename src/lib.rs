@@ -10,9 +10,37 @@ pub mod sources;
 mod text;
 
 #[cfg(feature = "app")]
+mod ai;
+#[cfg(feature = "app")]
+mod cache;
+#[cfg(feature = "app")]
+mod change;
+#[cfg(feature = "app")]
+mod cleanup;
+#[cfg(feature = "app")]
 mod download;
 #[cfg(feature = "app")]
+mod engine;
+#[cfg(feature = "app")]
+mod generations;
+#[cfg(feature = "app")]
+mod github;
+#[cfg(feature = "app")]
+mod history;
+#[cfg(feature = "app")]
 mod nixcache;
+#[cfg(feature = "app")]
+mod origins;
+#[cfg(feature = "app")]
+mod planning;
+#[cfg(feature = "app")]
+mod remove;
+#[cfg(feature = "app")]
+mod sizes;
+#[cfg(feature = "app")]
+mod system;
+#[cfg(feature = "app")]
+mod undo;
 
 #[cfg(feature = "app")]
 mod waiting {

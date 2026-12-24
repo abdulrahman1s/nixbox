@@ -305,7 +305,8 @@ mod tests {
         for number in 0..6 {
             reader.line(line(&json!({"action": "msg", "level": 4, "msg": format!("evaluating file '{number}'")})));
         }
-        assert_eq!((hold(&seen)[0].clone(), hold(&seen).last().unwrap().clone()), ((Step::Read, 0.25, "1 files read".into()), (Step::Read, 0.98, "6 files read".into())));
+        let told = hold(&seen).clone();
+        assert_eq!((&told[0], told.last().unwrap()), (&(Step::Read, 0.25, "1 files read".into()), &(Step::Read, 0.98, "6 files read".into())));
         reader.line(line(&json!({"action": "start", "type": 0, "text": "querying info about missing paths"})));
         for cache in ["https://x", "https://y"] {
             reader.line(line(&json!({"action": "start", "type": 109, "fields": ["/nix/store/a", cache], "text": "querying info"})));

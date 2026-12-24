@@ -119,7 +119,7 @@ pub fn redirect(url: &str) -> Result<Option<String>, Fault> {
     let response = send(&STAYING, "HEAD", url, &[], None)?;
     match response.status().as_u16() {
         301 | 302 => Ok(header(&response, "location").map(str::to_owned)),
-        200..300 => Ok(None),
+        200..=299 => Ok(None),
         code => Err(Fault::Status(code)),
     }
 }

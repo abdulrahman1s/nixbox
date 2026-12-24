@@ -63,9 +63,18 @@ pub type Confirm = Arc<dyn Fn(&Proposal) -> bool + Send + Sync>;
 #[derive(Debug, Clone, PartialEq)]
 pub enum Done {
     /// `command` starts a terminal program, "" for others.
-    Added { name: String, command: String, next_boot: bool },
-    Changed { name: String, next_boot: bool },
-    Undone { next_boot: bool },
+    Added {
+        name: String,
+        command: String,
+        next_boot: bool,
+    },
+    Changed {
+        name: String,
+        next_boot: bool,
+    },
+    Undone {
+        next_boot: bool,
+    },
     Removed(crate::remove::Removed),
 }
 
@@ -377,7 +386,11 @@ pub mod tests {
 
     /// A checkout whose apps are the lines of apps.nix and the folders of
     /// added-apps, on a computer where everything builds at once.
+    /// Tests that change which apps are known take turns.
+    pub static ALONE: Mutex<()> = Mutex::new(());
+
     pub struct Case {
+        _alone: std::sync::MutexGuard<'static, ()>,
         folder: tempfile::TempDir,
         pub repo: PathBuf,
         pub state: PathBuf,
@@ -438,6 +451,7 @@ pub mod tests {
 
     impl Case {
         pub fn new() -> Self {
+            let alone = hold(&ALONE);
             let folder = tempfile::tempdir().unwrap();
             let repo = folder.path().join("repo");
             for (file, text) in [("apps.nix", "[\n  a\n  b\n  c\n  d\n  e\n  f\n]\n"), (shared(), "{}\n"), (local(), "{\"tool\": {\"version\": \"1.0\"}}\n")] {
@@ -445,7 +459,7 @@ pub mod tests {
                 std::fs::write(repo.join(file), text).unwrap();
             }
             commit(&repo);
-            Case { repo, state: folder.path().join("state"), folder }
+            Case { repo, state: folder.path().join("state"), folder, _alone: alone }
         }
 
         pub fn apps(&self) -> String {

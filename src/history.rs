@@ -175,7 +175,8 @@ mod tests {
         event.edits.insert("a.nix".into(), pair(Value::Null, "x\n"));
         event.time = 1_766_570_000.25;
         record(folder.path(), event.clone());
-        let line = r#"{"kind": "add", "items": [["Tool é", "", "1.0"]], "before": "", "after": "", "edits": {"a.nix": [null, "x\n"]}, "pins": {}, "undoes": 0, "time": 1766570000.25}"#;
+        let line =
+            r#"{"kind": "add", "items": [["Tool é", "", "1.0"]], "before": "", "after": "", "edits": {"a.nix": [null, "x\n"]}, "pins": {}, "undoes": 0, "time": 1766570000.25}"#;
         assert_eq!(fs::read_to_string(file(folder.path())).unwrap(), format!("{line}\n"));
         fs::write(file(folder.path()), format!("{line}\n{{\"kind\": \"add\", \"it\n{{\"kind\": \"new kind\", \"items\": []}}\n")).unwrap();
         assert_eq!(load(folder.path()), [event]);

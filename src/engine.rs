@@ -397,7 +397,11 @@ pub fn installed_versions(repo: &Path, profile: &Path) -> Outcome<HashMap<String
 
 /// Whether one of these store names is the app; a pin can outlive it.
 fn is_present(app: &App, names: &[&str]) -> bool {
-    let version = |name: &&str| name.strip_prefix(app.pname()).and_then(|rest| rest.strip_prefix('-')).is_some_and(|rest| rest.strip_prefix('v').unwrap_or(rest).starts_with(|first: char| first.is_ascii_digit()));
+    let version = |name: &&str| {
+        name.strip_prefix(app.pname())
+            .and_then(|rest| rest.strip_prefix('-'))
+            .is_some_and(|rest| rest.strip_prefix('v').unwrap_or(rest).starts_with(|first: char| first.is_ascii_digit()))
+    };
     app.indirect || app.unpinned() || names.iter().any(version)
 }
 
@@ -677,6 +681,22 @@ pub trait Machine: Send + Sync {
 
     fn install(&self, updater: &Updater, system: &Path, next_boot: bool) -> Outcome<bool> {
         updater.install(system, next_boot)
+    }
+
+    /// Whether a system can only start with the next boot (system.rs).
+    fn must_wait(&self, system: &Path) -> bool {
+        crate::system::must_wait(system)
+    }
+
+    /// The Git address of the configuration on GitHub.
+    fn address(&self, repo: &Path) -> Outcome<String> {
+        // HTTPS: an SSH address may wait for a security key.
+        Ok(format!("https://github.com/{}.git", crate::github::repo_name(repo)?))
+    }
+
+    /// Everything a system update downloads; the derivation of the new system.
+    fn fetch_system(&self, upgrade: &crate::system::Upgrade, tree: &Path, ask: bool) -> Outcome<Option<String>> {
+        upgrade.fetch(tree, ask)
     }
 
     /// Every installed package (change.rs).
