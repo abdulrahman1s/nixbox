@@ -3,6 +3,8 @@
 
 let
   try = "${nixbox}/libexec/nixbox-try";
+  # With a program to run, as a build has no login shell.
+  window = pkgs.writeShellScript "window" "exec ${pkgs.foot}/bin/foot ${pkgs.coreutils}/bin/sleep 60";
   broken = pkgs.writeShellScript "broken" "echo no such display >&2; exit 3";
   # A build has no /etc/dbus-1.
   session = pkgs.writeShellScriptBin "dbus-run-session"
@@ -44,7 +46,7 @@ pkgs.runCommand "nixbox-tools-check"
 
   export XDG_RUNTIME_DIR=$PWD/run TRY_DATA_DIRS=${pkgs.xdg-desktop-portal}/share
   mkdir -m 700 run
-  ${try} ${pkgs.foot}/bin/foot | tee answer
+  ${try} ${window} | tee answer
   jq -e '.tried and .window and .exit == null' answer
   ${try} ${broken} | tee answer
   jq -e '.tried and (.window | not) and .exit == 3 and (.log | contains("no such display"))' answer
