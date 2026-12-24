@@ -158,7 +158,6 @@ pub fn suggest(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::structures::PermissionKind;
 
     fn grants(presets: &[&str], folders: &[&str]) -> Grants {
         let owned = |names: &[&str]| names.iter().map(|&name| name.to_owned()).collect();

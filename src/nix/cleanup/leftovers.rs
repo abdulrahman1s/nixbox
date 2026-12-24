@@ -230,7 +230,6 @@ pub(super) fn empty_folder(folder: &Path) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-
     use std::os::unix::fs::symlink;
 
     use super::super::scan::tests::{home, place, versions};
