@@ -15,7 +15,7 @@ let
     ];
   };
   configure = settings: (evaluate settings).config;
-  claude = { type = "claude-code"; id = "claude"; name = "Claude Code"; package = "claude-code"; repo = "anthropics/claude-code"; };
+  claude = { type = "claude-code"; id = "claude"; name = "Claude Code"; category = "AI"; package = "claude-code"; repo = "anthropics/claude-code"; };
 
   system = evaluate {
     apps = [ claude ];
@@ -30,8 +30,12 @@ let
 in
 assert config.programs.app-updates.addedApps.dataDirectories
   == [ ".config/hello-tool" ".local/share/hello-tool" ".config/hello-window" ".local/share/hello-window" ];
+assert apps.hello-source.src.url == "https://github.com/example/hello-source/archive/refs/tags/v1.0.tar.gz";
+assert nixpkgs.lib.hasSuffix "/${(nixpkgs.lib.importJSON ./example/app-updates/versions.json).hello-commit.rev}.tar.gz" apps.hello-commit.src.url;
+assert apps.hello-page.src.url == "https://example.org/files/hello-1.0.whl";
+assert apps.hello-editor.src.url == "https://marketplace.visualstudio.com/_apis/public/gallery/publishers/example/vsextensions/hello/1.0/vspackage";
 # The rest of the configuration gets the packages themselves.
-assert builtins.attrNames system.pkgs.addedApps == [ "hello-library" "hello-plain" "hello-service" "hello-tool" "hello-window" ];
+assert builtins.attrNames system.pkgs.addedApps == [ "hello-commit" "hello-editor" "hello-library" "hello-page" "hello-plain" "hello-service" "hello-source" "hello-tool" "hello-window" ];
 assert system.pkgs.addedApps.hello-window.pname == "hello-window";
 # Without an app.json, a folder only holds a package; "install" can say the same of an app.
 assert !(apps ? hello-library);
@@ -58,15 +62,20 @@ pkgs.runCommand "app-updates-module-check" { nativeBuildInputs = [ pkgs.python3 
   grep -q hello-window ${apps.hello-window.trial}
 
   cp ${etc."app-updates/installed.json".source} installed.json
-  jq -e '. == {"claude": "2.0.0", "hello-plain": "1.0", "hello-service": "1.0", "hello-tool": "1.0", "hello-window": "1.0"}' installed.json
+  jq -e '. == {"claude": "2.0.0", "hello-commit": "0-unstable-2026-01-02.0304", "hello-editor": "1.0", "hello-page": "1.0", "hello-plain": "1.0",
+    "hello-service": "1.0", "hello-source": "1.0", "hello-tool": "1.0", "hello-window": "1.0"}' installed.json
   export APP_UPDATES_CONFIG=${etc."app-updates/config.json".source} PYTHONPATH=${../.} PYTHONDONTWRITEBYTECODE=1
   python3 - <<'END'
   from pathlib import Path
   from app_updates import engine, github, sources
   from app_updates.settings import SETTINGS
   sources.register(Path("${./example}"))
-  assert [app.id for app in sources.APPS] == ["claude", "hello-plain", "hello-service", "hello-tool", "hello-window"]
+  assert [app.id for app in sources.APPS] == ["claude", "hello-commit", "hello-editor", "hello-page", "hello-plain", "hello-service", "hello-source", "hello-tool", "hello-window"]
+  for id, url in {"hello-source": "${apps.hello-source.src.url}", "hello-page": "${apps.hello-page.src.url}", "hello-editor": "${apps.hello-editor.src.url}"}.items():
+      assert sources.find(id).url("1.0") == url, id
   assert sources.find("hi").url("1.0") == "${apps.hello-plain.src.url}"
+  assert list(sources.CATEGORIES) == "${toString (import ./categories.nix)}".split()
+  assert [sources.find(id).category for id in ("claude", "hello-tool", "hello-plain")] == ["AI", "Development", "Other"]
   assert sources.PIN_FILES == ("app-updates/versions.json",)
   assert engine.repo_path() == Path.home() / "nixos"
   assert 'nixosConfigurations."example"' in engine.SYSTEM_ATTR

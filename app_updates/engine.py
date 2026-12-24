@@ -194,7 +194,7 @@ def installed_versions(repo, profile=PROFILE):
 
 def is_present(app, names):
     """Whether one of these store names is the app; a pin can outlive it."""
-    return any(re.match(re.escape(app.pname) + r"-v?\d", name) for name in names)
+    return app.indirect or any(re.match(re.escape(app.pname) + r"-v?\d", name) for name in names)
 
 
 def check(repo, sizes=True):
@@ -246,6 +246,12 @@ def remembered(repo):
 def in_order(found):
     """Updates first."""
     return sorted(found, key=lambda status: (not status.outdated, status.app.name.casefold()))
+
+
+def by_category(found):
+    """[(category, its statuses)], without the empty ones."""
+    groups = ((name, [status for status in found if status.app.category == name]) for name in sources.CATEGORIES)
+    return [(name, group) for name, group in groups if group]
 
 
 def failed_derivations(log):
@@ -437,11 +443,15 @@ class Updater:
                               capture_output=True, text=True).stdout
 
     @staticmethod
-    def _next_boot(system):
+    def _next_boot(system, modules=False):
         """Whether the build must wait for a restart. A small change must
-        never carry a system upgrade along."""
+        never carry a system upgrade along. `modules`: it updates a kernel
+        module, which waits for one."""
         current = PROFILE.resolve()
-        if any((system / part).resolve() != (current / part).resolve() for part in ("kernel", "kernel-modules")):
+        changed = [part for part in ("kernel", "kernel-modules") if (system / part).resolve() != (current / part).resolve()]
+        if modules and changed == ["kernel-modules"]:
+            return True
+        if changed:
             raise UpdateError("Your configuration already holds a newer system that is not installed; run the system update first")
         # Installed for the next boot already, e.g. a new NVIDIA driver.
         return (current / "kernel-modules").resolve() != Path("/run/current-system/kernel-modules").resolve()
@@ -622,7 +632,7 @@ class Updater:
             pins, failed = self._build_apps(tree, link, before)
 
             system = link.resolve()
-            next_boot = self._next_boot(system)
+            next_boot = self._next_boot(system, any(app.kernel_module for app in pins))
             diff = self._diff(system)
             plan = Plan([(app, installed[app.id], pin["version"]) for app, pin in pins.items()],
                         failed, other_changes(diff, list(pins)), pending, next_boot, diff,

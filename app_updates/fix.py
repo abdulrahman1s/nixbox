@@ -24,6 +24,7 @@ class Fixer(PackageWriter):
         info, package = json.loads((folder / "app.json").read_text()), (folder / "package.nix").read_text()
         version = engine.read_pins(tree)[id]["version"]
         old = {**info}
+        info.setdefault("category", "Other")
         info.update(self.access or {})
         previous = {"possible": True, "reason": "", "note": "", **{field: info[field] for field in ANSWERED},
                     "sandbox": info.get("sandbox", True), "package": package}

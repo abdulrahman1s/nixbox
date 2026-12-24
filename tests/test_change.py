@@ -8,7 +8,7 @@ from unittest import mock
 from app_updates import add, ai, change, engine, history, remove, sources, undo
 from app_updates.sources import LOCAL, SHARED
 
-ANSWER = {"possible": True, "reason": "", "name": "Hex Tool", "summary": "Views files", "kind": "gui", "command": "hex-tool", "icon": "hex-tool",
+ANSWER = {"possible": True, "reason": "", "name": "Hex Tool", "summary": "Views files", "category": "Development", "kind": "gui", "command": "hex-tool", "icon": "hex-tool",
           "presets": ["wayland", "gpu"], "folders": [], "configDir": "hex-tool", "dataDirs": [], "note": "",
           "package": '{ stdenv, src, version }:\nstdenv.mkDerivation { pname = "hex-tool"; inherit src version; }'}
 
@@ -293,6 +293,14 @@ class CheckoutTest(unittest.TestCase):
         self.assertEqual((app.url("2"), app.file, app.added, app.aliases), ("https://registry.npmjs.org/tool/-/tool-2.tgz", LOCAL, True, ("tool", "t")))
         app = sources.added_app("tool", {**basics, "repo": "o/tool", "asset": "tool-{v}", "extraFiles": {"icon": "a.png"}, "allNotes": False})
         self.assertEqual((app.url("2"), app.extra, app.all_notes), ("https://github.com/o/tool/releases/download/v2/tool-2", {"icon": "a.png"}, False))
+
+    def test_what_is_no_program(self):
+        basics = {"name": "Tool", "summary": "s", "command": "", "icon": "", "configDir": "", "dataDirs": []}
+        app = sources.added_app("tool", {**basics, "type": "source", "repo": "o/tool", "install": False, "kernelModule": True})
+        self.assertEqual((app.aliases, app.fixable, app.indirect, app.kernel_module), ((), False, True, True))
+        self.assertTrue(sources.added_app("tool", {**basics, "repo": "o/tool", "command": "tool"}).fixable)
+        # Its name in the system says nothing, so its absence there does not either.
+        self.assertEqual([engine.is_present(app, ["other-1.0"]), engine.is_present(sources.find("codex"), ["other-1.0"])], [True, False])
 
     def test_undo_keeps_what_came_after(self):
         self.remove("b")

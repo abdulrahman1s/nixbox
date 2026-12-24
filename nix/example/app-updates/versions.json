@@ -19,5 +19,22 @@
   "hello-service": {
     "version": "1.0",
     "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "hello-source": {
+    "version": "1.0",
+    "hash": "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+  },
+  "hello-editor": {
+    "version": "1.0",
+    "hash": "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+  },
+  "hello-page": {
+    "version": "1.0",
+    "hash": "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+  },
+  "hello-commit": {
+    "version": "0-unstable-2026-01-02.0304",
+    "rev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "hash": "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
   }
 }

@@ -11,8 +11,11 @@ configuration for you, and only after the result is built and installed.
 
 ```console
 $ app-updates check
-claude  2.1.0 -> 2.1.4  (61.2 MB)
-codex   0.98.0  up to date
+Available
+claude     2.1.0 -> 2.1.4  (61.2 MB)
+
+Development
+hyperfine  1.20.0  up to date
 
 $ app-updates update claude
 ```
@@ -21,7 +24,7 @@ $ app-updates update claude
 
 | Page | |
 | --- | --- |
-| **Apps** | Shows newer releases with their notes. Updates several at once; downloads can be paused, limited, and survive a lost connection or a restart. |
+| **Apps** | Shows newer releases with their notes, and the other apps by category. Updates several at once; downloads can be paused, limited, and survive a lost connection or a restart. |
 | **System** | Installs the newest commit of your configuration, merges your uncommitted edits, and prefers a version your CI has already built. |
 | **Security** | Lists known flaws in what you have installed: those used in attacks, and critical ones. |
 | **Sizes** | Shows what every app and its dependencies take, and removes apps. |
@@ -141,6 +144,7 @@ programs.app-updates.apps = [
     id = "hyperfine"; # its key in versions.json
     name = "Hyperfine";
     summary = "Command-line benchmarks";
+    category = "Development";
     repo = "sharkdp/hyperfine";
     asset = "hyperfine-v{v}-x86_64-unknown-linux-musl.tar.gz"; # {v} is the version
   }
@@ -156,9 +160,13 @@ Install the package as usual, for example in `environment.systemPackages`.
 | --- | --- | --- |
 | `id` | | Key in the versions file |
 | `name`, `summary` | | Shown to you |
-| `type` | `"github"` | `"github"`, `"npm"`, `"claude-code"` or `"chatgpt"` |
+| `category` | `"Other"` | The heading it is listed under: `"AI"`, `"Development"`, `"Internet"`, `"Media"`, `"Games"`, `"System"` or `"Other"` |
+| `type` | `"github"` | Where new versions come from, see [below](#where-new-versions-come-from) |
 | `repo` | | `owner/name` on GitHub. Optional for `npm`, where it is used for release notes |
-| `asset` | | Name of the release file |
+| `asset` | | Name of the release file, for `github` and `page` |
+| `follow` | `"releases"` | For `source`: `"commits"` takes every commit as a new version |
+| `extension` | | For `vscode`: the extension, as `publisher.name` |
+| `page` | | For `page`: the address, with a slash at the end |
 | `tag` | `"v{v}"` | Name of the release tag |
 | `listTags` | `false` | Pick the newest of all tags, for a repository that releases several products |
 | `pattern` | numbers and dots | Regular expression for versions, for example `4\\.\\d+\\.\\d+` to stay on 4.x |
@@ -169,10 +177,19 @@ Install the package as usual, for example in `environment.systemPackages`.
 | `pins` | `"shared"` | `"shared"` or `"local"`, see [Two versions files](#two-versions-files) |
 | `hidden` | `false` | Pinned, but not installed here |
 
-What each type writes: `github` and `npm` a `version` and a `hash`, `chatgpt` the
-same, `claude-code` a `version` and a hexadecimal `sha256`.
-
 </details>
+
+### Where new versions come from
+
+| `type` | New versions | The pin holds |
+| --- | --- | --- |
+| `github` | A file of a GitHub release | `version`, `hash` |
+| `source` | The source code of a GitHub release or, with `follow = "commits"`, of the newest commit | `version`, `hash`, and `rev` for a commit. The hash is the one of `fetchFromGitHub` |
+| `npm` | The npm package called like the `id` | `version`, `hash` |
+| `vscode` | An extension of the Visual Studio Marketplace | `version`, `hash` |
+| `page` | A file that a web page links to, such as a Python package index | `version`, `hash` |
+| `claude-code` | Claude Code, from Anthropic's server | `version`, and a hexadecimal `sha256` |
+| `chatgpt` | The ChatGPT desktop app | `version`, `hash` |
 
 ## Add apps from GitHub
 
@@ -266,6 +283,7 @@ stdenv.mkDerivation {
 {
   "name": "Hyperfine",
   "summary": "Command-line benchmarks",
+  "category": "Development",
   "kind": "cli",
   "command": "hyperfine",
   "icon": "",
@@ -285,17 +303,31 @@ app from `programs.app-updates.apps` if it was there.
 | Optional field | Default | |
 | --- | --- | --- |
 | `sandbox` | `true` | `false` runs an app with a window without a sandbox |
-| `type` | `"github"` | `"npm"` takes the npm package called like the folder; `asset` is not needed then |
+| `category` | `"Other"` | As for [pinned apps](#pin-an-app) |
+| `type` | `"github"` | [Where new versions come from](#where-new-versions-come-from), all but `chatgpt` |
 | `extraFiles` | | More files of the source: with `{ "logo": "assets/logo.png" }`, `package.nix` also takes `extraFiles` and uses `extraFiles.logo`. The pin holds the hash as `logo` |
-| `tag`, `pattern`, `listTags`, `allNotes`, `aliases` | | As for [pinned apps](#pin-an-app) |
-
+| `follow`, `extension`, `page`, `tag`, `pattern`, `listTags`, `allNotes`, `aliases` | | As for [pinned apps](#pin-an-app) |
 | `install` | `true` | `false` when your configuration installs it in its own way, from `pkgs.addedApps`. It is updated all the same |
+| `kernelModule` | `false` | `true` for a kernel module: its update waits for a restart |
 
-`"type": "claude-code"` is the third type. Its pin holds a `sha256`; take `pin` in
-`package.nix` to read it.
+Leave `command` empty for a theme or a library. `package.nix` can also take
+`pin`, the whole pin.
 
-A folder with only a `package.nix` is a package of your own, such as a script or
-something built from source. It is in `pkgs.addedApps` too, but is neither
+A program built from source updates by itself only if nothing else has to be
+hashed by hand. Read its dependencies from its own lock file:
+
+```nix
+{ rustPlatform, src, version }:
+rustPlatform.buildRustPackage {
+  pname = "my-tool";
+  inherit src version;
+  cargoLock.lockFile = "${src}/Cargo.lock";
+}
+```
+
+For npm projects, `importNpmLock { npmRoot = src; }` does the same.
+
+A folder with only a `package.nix` is a package of your own, such as a script. It is in `pkgs.addedApps` too, but is neither
 installed nor updated.
 
 ## System updates
@@ -394,7 +426,8 @@ question. `app-updates <command> --help` lists the rest.
   stops at 20 GB, so that a full disk never leaves you with half a system.
 - **Removing apps:** a simple list entry is removed directly. Anything else is
   worked out by Claude Code or Codex, and has to pass the same check.
-- **What leaves your computer:** requests to GitHub, npm, your binary caches and
+- **What leaves your computer:** requests to GitHub, npm, the Visual Studio
+  Marketplace, pages you name, your binary caches and
   the US vulnerability database. An assistant gets the release's file list and
   README when you add an app, and the Nix files that mention an app when you
   remove one it has to work out.

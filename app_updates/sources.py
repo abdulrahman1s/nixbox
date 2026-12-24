@@ -29,6 +29,10 @@ PIN_FILES = tuple(dict.fromkeys((SHARED, LOCAL)))
 ADDED = SETTINGS.addedApps
 
 
+# In the order in which the window lists them.
+CATEGORIES = ("AI", "Development", "Internet", "Media", "Games", "System", "Other")
+
+
 class SourceError(Exception):
     """A release that cannot be found or does not look as expected."""
 
@@ -73,8 +77,8 @@ class _SafeRedirect(urllib.request.HTTPRedirectHandler):
         return following
 
 
-def _open(url, method="GET", headers=None, opener=None):
-    request = urllib.request.Request(url, method=method, headers={"User-Agent": USER_AGENT, **(headers or {})})
+def _open(url, method="GET", headers=None, opener=None, data=None):
+    request = urllib.request.Request(url, data, method=method, headers={"User-Agent": USER_AGENT, **(headers or {})})
     # Only GitHub's own API gets the token, never a download or another host.
     token = os.environ.get("GITHUB_TOKEN")
     if token and url.startswith("https://api.github.com/"):
@@ -96,10 +100,11 @@ def patiently(request):
         time.sleep(attempt)
 
 
-def fetch(url):
+def fetch(url, post=None, headers=None):
+    """What an address answers; `post` is sent to it."""
     def read():
         # A release with many files is described in megabytes of JSON.
-        with _open(url, headers={"Accept-Encoding": "gzip"}) as response:
+        with _open(url, "POST" if post else "GET", {"Accept-Encoding": "gzip", **(headers or {})}, data=post) as response:
             data = response.read()
             return gzip.decompress(data) if response.headers.get("Content-Encoding") == "gzip" else data
 
@@ -113,9 +118,9 @@ def fetch(url):
         raise SourceError(f"cannot reach {url.split('/')[2]}; check your connection") from error
 
 
-def fetch_json(url):
+def fetch_json(url, **options):
     try:
-        return json.loads(fetch(url))
+        return json.loads(fetch(url, **options))
     except ValueError as error:
         raise SourceError(f"{url} is not valid JSON") from error
 
@@ -135,8 +140,9 @@ def sri(hex_digest):
     return "sha256-" + base64.b64encode(bytes.fromhex(hex_digest)).decode()
 
 
-def prefetch_hash(url):
-    result = subprocess.run(["nix", "store", "prefetch-file", "--json", url], capture_output=True, text=True)
+def prefetch_hash(url, unpack=False):
+    """`unpack`: as fetchFromGitHub has it, which then finds it in the store."""
+    result = subprocess.run(["nix", "store", "prefetch-file", "--json", *(["--unpack", "--name", "source"] if unpack else []), url], capture_output=True, text=True)
     if result.returncode:
         raise SourceError(f"cannot download {url}: {result.stderr.strip()[-300:]}")
     return json.loads(result.stdout)["hash"]
@@ -157,6 +163,7 @@ class App:
     name: str
     summary: str
     file: str = SHARED
+    category: str = "Other"  # one of CATEGORIES
     icon: str | None = None  # icon theme name
     package: str | None = None  # Nix pname, when it differs from the id
     aliases: tuple = ()
@@ -165,6 +172,11 @@ class App:
     added: bool = False  # from the added-apps folder
     # Other files of the tagged source that the package needs: {pin field: path}.
     extra: dict = field(default_factory=dict)
+    # Installed by the configuration itself, perhaps inside another package,
+    # so the names in the system need not show it.
+    indirect: bool = False
+    kernel_module: bool = False  # takes effect with a restart
+    fixable: bool = False  # fix.py can start it and read about it
 
     @property
     def pname(self):
@@ -176,8 +188,9 @@ class App:
     def resolve(self, version):
         raise NotImplementedError
 
-    def _extra_pins(self, version):
-        return {name: prefetch_hash(f"https://raw.githubusercontent.com/{self.repo}/{self.tag.format(v=version)}/{path}") for name, path in self.extra.items()}
+    def _extra_pins(self, at):
+        """`at`: the tag or commit."""
+        return {name: prefetch_hash(f"https://raw.githubusercontent.com/{self.repo}/{at}/{path}") for name, path in self.extra.items()}
 
     def url(self, version):
         raise NotImplementedError
@@ -295,7 +308,57 @@ class GitHubApp(App):
 
     def resolve(self, version):
         download = self._download(version)
-        return Release({"version": version, "hash": download.hash, **self._extra_pins(version)}, [download])
+        return Release({"version": version, "hash": download.hash, **self._extra_pins(self.tag.format(v=version))}, [download])
+
+
+@dataclass(eq=False)
+class SourceApp(GitHubApp):
+    """Built from a project's source: of its releases, or of its newest commit
+    where it has none or they are rare."""
+
+    follow: str = "releases"
+
+    def _commits(self):
+        """{version: commit}, newest first. The feed, unlike the API, has no
+        hourly limit. The time of day tells commits of one day apart."""
+        feed = fetch(f"https://github.com/{self.repo}/commits.atom").decode(errors="replace")
+        found = re.findall(r"Grit::Commit/([0-9a-f]{40})</id>.*?<updated>(\d{4}-\d\d-\d\d)T(\d\d):(\d\d)[^<]*Z</updated>", feed, re.S)
+        if not found:
+            raise SourceError(f"{self.repo} lists no commits")
+        versions = {}
+        for commit, day, hour, minute in found:
+            versions.setdefault(f"0-unstable-{day}.{hour}{minute}", commit)
+        return versions
+
+    def _commit(self, version):
+        if commit := self._commits().get(version):
+            return commit
+        raise SourceError(f"{self.repo} changed during the check; try again")
+
+    def latest(self):
+        return next(iter(self._commits())) if self.follow == "commits" else super().latest()
+
+    def releases_between(self, installed, latest):
+        return [latest] if self.follow == "commits" else super().releases_between(installed, latest)
+
+    def fetch_notes(self, version):
+        return None if self.follow == "commits" else super().fetch_notes(version)
+
+    def notes(self, version):
+        return f"https://github.com/{self.repo}/commits" if self.follow == "commits" else super().notes(version)
+
+    def url(self, version):
+        name = self._commit(version) if self.follow == "commits" else f"refs/tags/{self.tag.format(v=version)}"
+        return f"https://github.com/{self.repo}/archive/{name}.tar.gz"
+
+    def resolve(self, version):
+        pin = {"version": version}
+        at = self.tag.format(v=version)
+        if self.follow == "commits":
+            pin["rev"] = at = self._commit(version)
+        name = at if self.follow == "commits" else f"refs/tags/{at}"
+        pin["hash"] = prefetch_hash(f"https://github.com/{self.repo}/archive/{name}.tar.gz", unpack=True)
+        return Release({**pin, **self._extra_pins(at)})
 
 
 @dataclass(eq=False)
@@ -380,21 +443,85 @@ class NpmApp(App):
         integrity = self._package(version)["dist"].get("integrity") or ""
         if not re.fullmatch(r"sha512-[A-Za-z0-9+/]{86}==", integrity):
             raise SourceError("the npm release has no valid checksum")
-        return Release({"version": version, "hash": integrity, **self._extra_pins(version)}, [Download(self.url(version), integrity)])
+        return Release({"version": version, "hash": integrity, **self._extra_pins(self.tag.format(v=version))}, [Download(self.url(version), integrity)])
 
 
-KINDS = {"github": GitHubApp, "npm": NpmApp, "claude-code": Claude, "chatgpt": ChatGPT}
+@dataclass(eq=False)
+class VscodeApp(App):
+    """An extension of the Visual Studio Marketplace, as publisher.name."""
+
+    extension: str = ""
+
+    gallery = "https://marketplace.visualstudio.com"
+
+    def latest(self):
+        asked = {"filters": [{"criteria": [{"filterType": 7, "value": self.extension}]}], "flags": 1 | 16}  # versions, with their properties
+        answer = fetch_json(f"{self.gallery}/_apis/public/gallery/extensionquery", post=json.dumps(asked).encode(),
+                            headers={"Accept": "application/json;api-version=3.0-preview.1", "Content-Type": "application/json"})
+        found = [version["version"] for result in answer["results"] for extension in result["extensions"] for version in extension["versions"]
+                 if version.get("targetPlatform") in (None, "linux-x64")
+                 and not any(entry["key"].endswith(".PreRelease") and entry["value"] == "true" for entry in version.get("properties") or [])]
+        if not found:
+            raise SourceError(f"the marketplace has no {self.extension} for Linux")
+        return max(found, key=version_key)
+
+    def url(self, version):
+        publisher, name = self.extension.split(".", 1)
+        return f"{self.gallery}/_apis/public/gallery/publishers/{publisher}/vsextensions/{name}/{version}/vspackage"
+
+    def notes(self, version):
+        return f"{self.gallery}/items/{self.extension}/changelog"
+
+    def resolve(self, version):
+        return Release({"version": version, "hash": prefetch_hash(self.url(version))})
+
+
+@dataclass(eq=False)
+class PageApp(App):
+    """Files that a web page links to, such as a Python package index."""
+
+    page: str = ""  # ends with a slash
+    asset: str = ""  # `{v}` is the version
+    pattern: str = r"\d+(?:\.\d+)+"
+
+    def _files(self):
+        """{version: SHA-256 (hex) or None}"""
+        name = re.escape(self.asset).replace(r"\{v\}", f"({self.pattern})")
+        links = re.findall(r"""href=["']([^"']+)["']""", fetch(self.page).decode(errors="replace"))
+        found = (re.fullmatch(rf"(?:[^#]*/)?{name}(?:#sha256=([0-9a-f]{{64}}))?", link) for link in links)
+        return {match[1]: match[2] for match in found if match}
+
+    def latest(self):
+        if files := self._files():
+            return max(files, key=version_key)
+        raise SourceError(f"{self.page} has no matching file")
+
+    def url(self, version):
+        return self.page + self.asset.format(v=version)
+
+    def notes(self, version):
+        return self.page
+
+    def resolve(self, version):
+        digest, url = self._files().get(version), self.url(version)
+        download = Download(url, sri(digest) if digest else prefetch_hash(url))
+        return Release({"version": version, "hash": download.hash}, [download])
+
+
+KINDS = {"github": GitHubApp, "source": SourceApp, "npm": NpmApp, "vscode": VscodeApp, "page": PageApp, "claude-code": Claude, "chatgpt": ChatGPT}
 NAMES = {"listTags": "list_tags", "allNotes": "all_notes", "extraFiles": "extra"}  # in JSON: in this file
 
 
 # What an app.json may say about its releases, as in the module's `apps`.
-RELEASE = ("type", "repo", "tag", "asset", "pattern", "listTags", "allNotes", "extraFiles")
+RELEASE = ("type", "repo", "follow", "extension", "page", "tag", "asset", "pattern", "listTags", "allNotes", "extraFiles")
 
 
 def define(info):
     """The app that an entry of the module's `apps` option describes."""
     values = {NAMES.get(name, name): value for name, value in info.items() if value is not None}
     kind, pins = values.pop("type", "github"), values.pop("pins", "shared")
+    if values.get("category") not in CATEGORIES:
+        values["category"] = "Other"
     try:
         return KINDS[kind](**{**values, "aliases": tuple(values.get("aliases", ())), "file": LOCAL if pins == "local" else SHARED})
     except (KeyError, TypeError) as error:
@@ -408,8 +535,11 @@ def added_app(id, info):
     """The app that an added-apps/<id>/app.json describes."""
     given = {name: info[name] for name in RELEASE if name in info}
     app = define({**given, "id": id, "name": info["name"], "summary": info["summary"], "icon": info["icon"] or None, "pins": "local",
-                  "aliases": [info["command"], *info.get("aliases", ())]})
-    app.added = True
+                  "category": info.get("category"),
+                  "aliases": [*filter(None, [info["command"]]), *info.get("aliases", ())]})
+    app.added, app.indirect, app.kernel_module = True, not info.get("install", True), info.get("kernelModule", False)
+    # Themes and libraries have no command.
+    app.fixable = bool(info["command"] and info.get("repo"))
     return app
 
 

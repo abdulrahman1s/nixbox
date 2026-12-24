@@ -1,0 +1,15 @@
+{
+  "name": "Hello",
+  "summary": "Says hello",
+  "kind": "cli",
+  "install": false,
+  "command": "hello",
+  "icon": "",
+  "type": "page",
+  "page": "https://example.org/files/",
+  "asset": "hello-{v}.whl",
+  "presets": [],
+  "folders": [],
+  "configDir": "",
+  "dataDirs": []
+}

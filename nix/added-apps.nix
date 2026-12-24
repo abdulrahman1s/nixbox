@@ -34,19 +34,29 @@ let
       pin = pins.${id};
       fill = builtins.replaceStrings [ "{v}" ] [ pin.version ];
       type = app.type or "github";
+      hash = { ${if pin ? hash then "hash" else "sha256"} = pin.hash or pin.sha256; };
+      owner = lib.splitString "/" app.repo;
+      extension = lib.splitString "." app.extension;
     in
     {
-      src = pkgs.fetchurl {
+      src = if type == "source" then pkgs.fetchFromGitHub ({
+        owner = lib.elemAt owner 0;
+        repo = lib.elemAt owner 1;
+      } // (if pin ? rev then { inherit (pin) rev; } else { tag = fill (app.tag or "v{v}"); }) // hash)
+      else pkgs.fetchurl ({
         url = {
-          github = "https://github.com/${app.repo}/releases/download/${fill app.tag}/${fill app.asset}";
+          github = "https://github.com/${app.repo}/releases/download/${fill (app.tag or "v{v}")}/${fill app.asset}";
           npm = "https://registry.npmjs.org/${id}/-/${id}-${pin.version}.tgz";
           claude-code = "https://downloads.claude.ai/claude-code-releases/${pin.version}/linux-x64/claude.zst";
+          vscode = "https://marketplace.visualstudio.com/_apis/public/gallery/publishers/${lib.elemAt extension 0}/vsextensions/${lib.elemAt extension 1}/${pin.version}/vspackage";
+          page = app.page + fill app.asset;
         }.${type} or (throw "added app ${id}: unknown type ${type}");
-        ${if pin ? hash then "hash" else "sha256"} = pin.hash or pin.sha256;
-      };
+      } // hash // lib.optionalAttrs (type == "vscode") {
+        curlOptsList = [ "--compressed" ]; # it is sent compressed even when not asked to
+      });
       extraFiles = lib.mapAttrs
         (name: path: pkgs.fetchurl {
-          url = "https://raw.githubusercontent.com/${app.repo}/${fill app.tag}/${path}";
+          url = "https://raw.githubusercontent.com/${app.repo}/${pin.rev or (fill (app.tag or "v{v}"))}/${path}";
           hash = pin.${name};
         })
         (app.extraFiles or { });
@@ -85,6 +95,8 @@ let
       install = app.install or true;
       dataDirs = lib.optional (app.configDir != "") ".config/${app.configDir}" ++ app.dataDirs;
       installed =
+        assert lib.assertMsg (lib.elem (app.category or "Other") (import ./categories.nix))
+          "${cfg.addedApps.directory}/${id}/app.json: category must be one of ${toString (import ./categories.nix)}";
         assert lib.assertMsg (package.pname == id) "${cfg.addedApps.directory}/${id}: pname must be \"${id}\"";
         if confined then sandboxed app.presets
         else package;

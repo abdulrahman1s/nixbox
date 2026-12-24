@@ -99,7 +99,7 @@ def command_check(_args):
     statuses = engine.check(engine.repo_path())
     engine.remember(statuses)
     width = max(len(status.app.id) for status in statuses)
-    for status in statuses:
+    def show(status):
         if status.error:
             state = f"{status.installed}  ({status.error})"
         elif status.outdated:
@@ -108,9 +108,15 @@ def command_check(_args):
         else:
             state = f"{status.installed}  up to date"
         print(f"{status.app.id:<{width}}  {state}")
-    outdated = [status.app.id for status in statuses if status.outdated]
+
+    outdated = [status for status in statuses if status.outdated]
+    groups = ([("Available", outdated)] if outdated else []) + engine.by_category([status for status in statuses if not status.outdated])
+    for number, (title, group) in enumerate(groups):
+        print(("\n" if number else "") + title)
+        for status in group:
+            show(status)
     if outdated:
-        print(f"\nUpdate one with: app-updates update {outdated[0]}")
+        print(f"\nUpdate one with: app-updates update {outdated[0].app.id}")
 
 
 def command_update(args):
@@ -148,7 +154,7 @@ def command_update(args):
         if plan.pending_edits:
             print("\nYour configuration has edits that are not active yet; they are installed too.")
         if plan.next_boot:
-            print("\nA system upgrade is waiting for a restart, so this takes effect then too.")
+            print("\nThis takes effect after a restart.")
         return agree("Install?", args.yes)
 
     updater = engine.Updater(repo, emit, confirm, control=control(args))
@@ -348,6 +354,8 @@ def command_fix(args):
     app = find(args.name)
     if not app or not getattr(app, "added", False):
         sys.exit(f"app-updates: '{args.name}' is not an app that `app-updates add` added")
+    if not app.fixable:
+        sys.exit(f"app-updates: {app.name} is not a program from GitHub, so it cannot be tried and fixed")
     shown = []
     if args.image:
         from . import pictures

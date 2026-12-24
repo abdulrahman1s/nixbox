@@ -14,12 +14,17 @@ let
     options = {
       id = mkOption { type = types.str; description = "The app's key in the versions file. For `npm`, also the name of the npm package."; };
       type = mkOption {
-        type = types.enum [ "github" "npm" "claude-code" "chatgpt" ];
+        type = types.enum [ "github" "source" "npm" "vscode" "page" "claude-code" "chatgpt" ];
         default = "github";
         description = "Where releases are published.";
       };
       name = mkOption { type = types.str; description = "Name shown to the user."; };
       summary = mkOption { type = types.str; default = ""; description = "What the app is, in a few words."; };
+      category = mkOption {
+        type = types.enum (import ./categories.nix);
+        default = "Other";
+        description = "The group in which the app is listed.";
+      };
       pins = mkOption {
         type = types.enum [ "shared" "local" ];
         default = "shared";
@@ -32,6 +37,9 @@ let
       repo = nullable types.str "GitHub repository, as `owner/name`.";
       tag = nullable types.str "Release tag; `{v}` is the version. Default: `v{v}`.";
       asset = nullable types.str "Name of the release file; `{v}` is the version.";
+      follow = nullable (types.enum [ "releases" "commits" ]) "For `source`: whether every commit is a new version. Default: releases.";
+      extension = nullable types.str "For `vscode`: the extension, as `publisher.name`.";
+      page = nullable types.str "For `page`: address of a web page that links to `asset`, with a slash at the end.";
       pattern = nullable types.str "Regular expression of the versions to consider.";
       listTags = nullable types.bool "Look for the newest version among all tags, for a repository that releases several products.";
       allNotes = nullable types.bool "Show the notes of every release since the installed one. Default: true.";
@@ -119,7 +127,7 @@ in
         message = "programs.app-updates.apps: an id is used twice";
       }
       {
-        assertion = lib.all (info: !(lib.elem info.type [ "github" "claude-code" ]) || info.repo != null) cfg.apps
+        assertion = lib.all (info: !(lib.elem info.type [ "github" "source" "claude-code" ]) || info.repo != null) cfg.apps
           && lib.all (info: info.type != "github" || info.asset != null) cfg.apps;
         message = "programs.app-updates.apps: an app from GitHub needs `repo` and `asset`";
       }

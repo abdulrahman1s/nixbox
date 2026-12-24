@@ -4,6 +4,7 @@
 
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -19,6 +20,9 @@ def run(*command, **options):
 
 def unpack(source, target):
     """How the file was unpacked, or None for a bare program."""
+    if os.path.isdir(source):
+        shutil.copytree(source, target, symlinks=True, dirs_exist_ok=True)
+        return "source code"
     with open(source, "rb") as file:
         magic = file.read(12)
     if magic.startswith(b"!<arch>"):

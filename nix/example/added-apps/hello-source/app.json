@@ -1,0 +1,14 @@
+{
+  "name": "Hello",
+  "summary": "Says hello",
+  "kind": "cli",
+  "install": false,
+  "command": "hello",
+  "icon": "",
+  "type": "source",
+  "repo": "example/hello-source",
+  "presets": [],
+  "folders": [],
+  "configDir": "",
+  "dataDirs": []
+}

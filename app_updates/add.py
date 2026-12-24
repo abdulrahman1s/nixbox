@@ -16,7 +16,7 @@ from . import engine, history, sources
 from .change import Changer, Proposal
 from .engine import UpdateError
 from .settings import SETTINGS
-from .sources import ADDED, SourceError
+from .sources import ADDED, CATEGORIES, SourceError
 
 ATTEMPTS = 5
 EASY_ATTEMPTS = 2  # the strongest model does the ones after these
@@ -168,7 +168,7 @@ ACCESS = {  # as shown to the user
 # Left out of the trial before the user has agreed to anything; the same list
 # is in nix/added-apps.nix.
 DROPPED = ("audio", "webcam", "usb", "bluetooth", "controller")
-ANSWERED = ("name", "summary", "kind", "command", "icon", "presets", "folders", "configDir", "dataDirs")
+ANSWERED = ("name", "summary", "category", "kind", "command", "icon", "presets", "folders", "configDir", "dataDirs")
 FOLDERS = ("Downloads", "Documents", "Pictures", "Videos", "Music")
 
 SYSTEM = f"""You package prebuilt Linux programs for NixOS (x86_64, nixpkgs unstable). You get facts about one GitHub release and answer \
@@ -235,6 +235,7 @@ features need:
 .local/state/<name> or .<name>. The app sees no other part of the home folder, and on some computers everything else in it is emptied at every start. No caches.
 - icon: the icon name from the desktop entry, or "".
 - name: the app's name as people write it. summary: what it is, in at most six plain words.
+- category: the group it is listed in, out of {', '.join(CATEGORIES)}. AI is for assistants, coding agents and tools made for them.
 - note: anything the user must know before installing, in one or two plain sentences without technical words, or "". \
 Never about the package or your earlier answers.
 - possible: false only when this release cannot work here, such as a library without a program, or a program for another system; say why in \
@@ -248,7 +249,7 @@ def _schema():
     text = {"type": "string"}
     texts = {"type": "array", "items": text}
     fields = {
-        "possible": {"type": "boolean"}, "reason": text, "name": text, "summary": text, "kind": {"type": "string", "enum": ["gui", "cli"]},
+        "possible": {"type": "boolean"}, "reason": text, "name": text, "summary": text, "category": {"type": "string", "enum": list(CATEGORIES)}, "kind": {"type": "string", "enum": ["gui", "cli"]},
         "command": text, "icon": text, "presets": {"type": "array", "items": {"type": "string", "enum": list(PRESETS)}},
         "folders": {"type": "array", "items": {"type": "string", "enum": list(FOLDERS)}}, "configDir": text, "dataDirs": texts, "note": text,
         "package": {"type": "string", "description": "The whole of package.nix"},
@@ -301,6 +302,8 @@ def problem_with(answer, id, version, taken):
     for field, limit in (("name", 40), ("summary", 80)):
         if not answer[field].strip() or len(answer[field]) > limit or "\n" in answer[field]:
             return f"{field} must be one line of at most {limit} characters"
+    if answer["category"] not in CATEGORIES:
+        return f"category must be one of {', '.join(CATEGORIES)}"
     unknown = set(answer["presets"]) - set(PRESETS) or set(answer["folders"]) - set(FOLDERS)
     if unknown:
         return f"unknown presets or folders: {', '.join(sorted(unknown))}"
@@ -458,7 +461,7 @@ class Adder(PackageWriter):
 
         self._no_command_twice([id], found.repo.split("/")[1])  # before anything is spent on it
 
-        info = {"name": found.repo.split("/")[1], "summary": "", "kind": "cli", "command": id, "icon": "", "repo": found.repo, "tag": found.tag,
+        info = {"name": found.repo.split("/")[1], "summary": "", "category": "Other", "kind": "cli", "command": id, "icon": "", "repo": found.repo, "tag": found.tag,
                 "asset": found.asset, "pattern": found.pattern, "listTags": found.list_tags, "presets": [], "folders": [], "configDir": "", "dataDirs": []}
         if not self.sandbox:
             info["sandbox"] = False

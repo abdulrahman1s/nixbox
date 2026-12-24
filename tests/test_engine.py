@@ -241,6 +241,27 @@ class EngineTest(unittest.TestCase):
                          ["mesa: 26.1 -> 26.2", "chatgpt: removed"])
 
 
+class NextBootTest(unittest.TestCase):
+    """A kernel module waits for a restart, a new kernel for the system update."""
+
+    def ask(self, changed, modules):
+        with tempfile.TemporaryDirectory() as folder:
+            for system in ("old", "new"):
+                for part in ("kernel", "kernel-modules"):
+                    file = Path(folder) / f"{part}-{system if part in changed else 'same'}"
+                    file.touch()
+                    (Path(folder) / system).mkdir(exist_ok=True)
+                    (Path(folder) / system / part).symlink_to(file)
+            with mock.patch.object(engine, "PROFILE", Path(folder) / "old"):
+                return engine.Updater._next_boot(Path(folder) / "new", modules)
+
+    def test_kernel_module(self):
+        self.assertTrue(self.ask(["kernel-modules"], True))
+        for changed, modules in ((["kernel-modules"], False), (["kernel", "kernel-modules"], True)):
+            with self.assertRaisesRegex(engine.UpdateError, "system update first"):
+                self.ask(changed, modules)
+
+
 class SourcesTest(unittest.TestCase):
     def test_versions(self):
         self.assertTrue(sources.is_newer("1.100.2", "1.99.9"))
@@ -255,6 +276,48 @@ class SourcesTest(unittest.TestCase):
     def test_checksum_is_required(self):
         with self.assertRaises(sources.SourceError):
             sources.sri(None)
+
+    def test_categories(self):
+        define = lambda id, **given: sources.define({"id": id, "name": id, "summary": "", **given})  # noqa: E731
+        apps = [define("a", category="System"), define("b"), define("c", category="AI"), define("d", category="Nonsense"), define("e", category="AI")]
+        found = engine.by_category([engine.Status(app, "1") for app in apps])
+        self.assertEqual([(name, [status.app.id for status in group]) for name, group in found], [("AI", ["c", "e"]), ("System", ["a"]), ("Other", ["b", "d"])])
+
+    def test_source(self):
+        app = sources.define({"id": "tool", "name": "Tool", "summary": "", "type": "source", "repo": "o/tool", "extraFiles": {"logo": "a.png"}})
+        with mock.patch.object(sources, "prefetch_hash", side_effect=lambda url, unpack=False: (url, unpack)):
+            self.assertEqual(app.resolve("1.2").pin, {
+                "version": "1.2", "hash": ("https://github.com/o/tool/archive/refs/tags/v1.2.tar.gz", True),
+                "logo": ("https://raw.githubusercontent.com/o/tool/v1.2/a.png", False)})
+
+    def test_newest_commit(self):
+        app = sources.define({"id": "tool", "name": "Tool", "summary": "", "type": "source", "repo": "o/tool", "follow": "commits"})
+        entry = "<entry><id>tag:github.com,2008:Grit::Commit/{}</id>\n<title>x</title><updated>{}</updated></entry>"
+        feed = "<updated>2030-01-01T00:00:00Z</updated>" + entry.format("b" * 40, "2026-02-03T14:05:06Z") + entry.format("a" * 40, "2026-02-03T09:00:00Z")
+        with mock.patch.object(sources, "fetch", return_value=feed.encode()), mock.patch.object(sources, "prefetch_hash", return_value="h"):
+            newest = app.latest()
+            self.assertEqual(newest, "0-unstable-2026-02-03.1405")
+            self.assertTrue(sources.is_newer(newest, "0-unstable-2026-02-03.0900"))
+            self.assertEqual(app.resolve(newest).pin, {"version": newest, "rev": "b" * 40, "hash": "h"})
+            with self.assertRaisesRegex(sources.SourceError, "try again"):
+                app.resolve("0-unstable-2020-01-01.0000")
+
+    def test_editor_extension(self):
+        app = sources.define({"id": "tool", "name": "Tool", "summary": "", "type": "vscode", "extension": "me.tool"})
+        early = [{"key": "Microsoft.VisualStudio.Code.PreRelease", "value": "true"}]
+        versions = [{"version": "3.0", "properties": early}, {"version": "2.1", "targetPlatform": "win32-x64"}, {"version": "2.0", "targetPlatform": "linux-x64"}, {"version": "1.0"}]
+        with mock.patch.object(sources, "fetch", return_value=json.dumps({"results": [{"extensions": [{"versions": versions}]}]}).encode()):
+            self.assertEqual(app.latest(), "2.0")
+        with mock.patch.object(sources, "fetch", return_value=b'{"results": [{"extensions": []}]}'), self.assertRaises(sources.SourceError):
+            app.latest()
+
+    def test_web_page(self):
+        app = sources.define({"id": "tool", "name": "Tool", "summary": "", "type": "page", "page": "https://example.org/x/", "asset": "tool-{v}.whl"})
+        page = f'<a href="tool-1.9.whl#sha256={"0" * 64}">1</a><a href="/x/tool-1.10.whl#sha256={"1" * 64}">2</a><a href="tool-2.0.tar.gz">3</a>'
+        with mock.patch.object(sources, "fetch", return_value=page.encode()):
+            self.assertEqual(app.latest(), "1.10")
+            release = app.resolve("1.10")
+        self.assertEqual((release.pin["hash"], release.downloads[0].url), (sources.sri("1" * 64), "https://example.org/x/tool-1.10.whl"))
 
     def test_names(self):
         self.assertIs(find("Brave"), find("brave-origin"))

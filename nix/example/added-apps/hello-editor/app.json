@@ -1,0 +1,14 @@
+{
+  "name": "Hello",
+  "summary": "Says hello",
+  "kind": "cli",
+  "install": false,
+  "command": "hello",
+  "icon": "",
+  "type": "vscode",
+  "extension": "example.hello",
+  "presets": [],
+  "folders": [],
+  "configDir": "",
+  "dataDirs": []
+}

@@ -98,7 +98,7 @@ class AppRow(Gtk.ListBoxRow):
         main.append(tile)
         main.append(text)
         self.buttons = Gtk.Box(spacing=6, valign=Gtk.Align.CENTER)
-        if getattr(self.app, "added", False):
+        if self.app.fixable:
             self.fix = text_button("Fix…", lambda: FixDialog(window, self.app).present(window), ["flat"])
             self.fix.update_property([Gtk.AccessibleProperty.LABEL], [f"Fix {self.app.name}"])
             self.buttons.append(self.fix)
@@ -594,9 +594,9 @@ class Window(Adw.ApplicationWindow):
         self.head = Adw.Bin()
         self.page.append(self.head)
         self._show_head()
-        for title, group in (("Available", outdated), ("Up to date", current)):
-            if not group:
-                continue
+        # Updates are what the page is for; they stay together at the top.
+        groups = engine.by_category(current)
+        for title, group in ([("Available", outdated)] if outdated else []) + groups:
             section = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
             section.append(label(title, ["heading"], margin_start=4))
             listing = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, css_classes=["boxed-list"])
@@ -781,7 +781,7 @@ class Window(Adw.ApplicationWindow):
         if plan.pending_edits:
             parts.append("Your configuration has edits that are not active yet. They are installed too.")
         if plan.next_boot:
-            parts.append("A system upgrade is waiting for a restart, so this takes effect then.")
+            parts.append("This takes effect after a restart.")
         names = ", ".join(app.name for app, _old, _new in plan.updates)
         return self.ask(f"Install {names}?", "\n\n".join(parts) or "It is downloaded and built.", "Install", details=("Other changes", "\n".join(plan.other_changes)))
 
