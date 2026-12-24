@@ -6,9 +6,9 @@ use std::rc::Rc;
 use gtk::prelude::*;
 use gtk::{cairo, pango};
 
-use crate::history::shown_time;
 use crate::structures::{Metric, Slot};
 use crate::utils::HOUR;
+use crate::utils::format_time;
 
 const HEIGHT: i32 = 190;
 const TOP: f64 = 12.0;
@@ -43,11 +43,11 @@ impl Shown {
         if self.hourly() {
             format!(
                 "{} – {}",
-                shown_time(slot.start, "%H:%M"),
-                shown_time(slot.end, "%H:%M")
+                format_time(slot.start, "%H:%M"),
+                format_time(slot.end, "%H:%M")
             )
         } else {
-            shown_time(slot.start, "%A, %-d %B")
+            format_time(slot.start, "%A, %-d %B")
         }
     }
 
@@ -57,14 +57,14 @@ impl Shown {
         let days = self.slots.len();
         if self.hourly() {
             if place.is_multiple_of(6) {
-                shown_time(start, "%H:%M")
+                format_time(start, "%H:%M")
             } else {
                 String::new()
             }
         } else if days <= 7 {
-            shown_time(start, "%a")
+            format_time(start, "%a")
         } else if (days - 1 - place).is_multiple_of(7) {
-            shown_time(start, "%-d %b")
+            format_time(start, "%-d %b")
         } else {
             String::new()
         }

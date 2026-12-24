@@ -4,9 +4,9 @@ use std::path::{Path, PathBuf};
 
 use gtk::gio::{self, prelude::*};
 
-use crate::settings::SETTINGS;
-use crate::sources;
-use crate::text::{captures, group, regex};
+use crate::config::SETTINGS;
+use crate::config::registry;
+use crate::utils::{captures, group, regex};
 
 /// How an app got its control group.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -31,7 +31,7 @@ pub fn find_app(name: &str) -> Option<String> {
     {
         return Some(id.clone());
     }
-    sources::apps()
+    registry::apps()
         .iter()
         .find(|app| {
             same(&app.id)
@@ -60,7 +60,7 @@ pub fn find_sandbox(path: &Path) -> Option<(String, Origin, PathBuf)> {
 
 /// How an app is called: ours by its app.json, others by their desktop entry.
 pub fn display_name(app: &str) -> String {
-    sources::by_id(app)
+    registry::find_by_id(app)
         .map(|found| found.name.clone())
         .or_else(|| find_desktop_entry(app).map(|entry| entry.name().into()))
         .unwrap_or_else(|| app.into())

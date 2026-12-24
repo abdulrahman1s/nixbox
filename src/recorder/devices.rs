@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use super::names::find_app;
 use super::units::read;
-use crate::json;
+use crate::utils::json;
 
 /// (kind, properties of the client) of the running streams in pw-dump's answer.
 pub fn fetch_streams(dump: &Value) -> Vec<(&'static str, Value)> {

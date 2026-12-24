@@ -9,7 +9,7 @@ use std::process::Command;
 use serde::{Deserialize, Serialize};
 
 use super::names::Origin;
-use crate::{process::run, structures::Figures};
+use crate::{structures::Figures, utils::process::run};
 
 pub const CGROUPS: &str = "/sys/fs/cgroup";
 

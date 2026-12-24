@@ -2,9 +2,9 @@
 
 use std::path::Path;
 
-use crate::history::now;
+use crate::config::SETTINGS;
 use crate::recorder::names::display_name;
-use crate::settings::SETTINGS;
+use crate::utils::now;
 use crate::{database::ActivityDatabase, structures::*, utils::*};
 
 const HINT: &str =
@@ -12,13 +12,13 @@ const HINT: &str =
 const USES: u32 = 15;
 
 /// What was recorded in the last `days` days, about one app or all.
-pub fn report(state: &Path, days: i32, app: Option<&str>) -> Result<String, String> {
+pub fn report(state: &Path, days: i32, app: Option<&str>) -> Result<String> {
     let Some(history) = ActivityDatabase::connect_readonly(state).ok().flatten() else {
-        return Err(if SETTINGS.activity.is_some() {
-            "nothing is recorded yet".into()
+        return Err(Error::new(if SETTINGS.activity.is_some() {
+            "nothing is recorded yet"
         } else {
-            HINT.into()
-        });
+            HINT
+        }));
     };
     let written = || -> rusqlite::Result<Option<String>> {
         let since = midnight(now(), 1 - days);
@@ -108,8 +108,8 @@ pub fn report(state: &Path, days: i32, app: Option<&str>) -> Result<String, Stri
         Ok(Some(lines.join("\n")))
     };
     written()
-        .map_err(|error| format!("the history cannot be read: {error}"))?
-        .ok_or_else(|| "nothing was recorded about this app in that time".into())
+        .map_err(|error| Error::new(format!("the history cannot be read: {error}")))?
+        .ok_or_else(|| Error::new("nothing was recorded about this app in that time"))
 }
 
 /// Columns side by side, the last one as long as it is.

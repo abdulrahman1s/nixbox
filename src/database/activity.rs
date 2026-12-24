@@ -1,5 +1,5 @@
 use super::sqlite;
-use crate::{history::now, structures::*, utils::*};
+use crate::{structures::*, utils::*};
 use rusqlite::{Connection, Result, params};
 use std::{
     collections::{BTreeMap, HashMap},

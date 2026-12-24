@@ -20,3 +20,5 @@ mod changes;
 pub mod database;
 #[cfg(feature = "app")]
 pub mod recorder;
+#[cfg(feature = "app")]
+mod ui;

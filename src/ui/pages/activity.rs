@@ -7,14 +7,14 @@ use std::rc::Rc;
 use adw::prelude::*;
 use gtk::{glib, pango};
 
+use crate::config::SETTINGS;
+use crate::config::registry;
 use crate::database::ActivityDatabase;
-use crate::history::{now, shown_time};
 use crate::recorder::names::{display_name, find_desktop_entry};
-use crate::settings::SETTINGS;
-use crate::sources;
 use crate::structures::*;
 use crate::ui::chart::chart;
 use crate::utils::*;
+use crate::utils::{format_time, now};
 
 const RANGES: [(i32, &str, &str); 3] = [
     (1, "Today", "today"),
@@ -63,7 +63,7 @@ fn section(title: &str, inside: &impl IsA<gtk::Widget>) -> gtk::Box {
 fn picture(app: &str) -> gtk::Image {
     let image = gtk::Image::builder().pixel_size(32).build();
     let theme = gtk::IconTheme::for_display(&WidgetExt::display(&image));
-    match sources::by_id(app)
+    match registry::find_by_id(app)
         .and_then(|found| found.icon.clone())
         .filter(|icon| theme.has_icon(icon))
     {
@@ -253,7 +253,7 @@ impl ActivityPage {
         self.uses(&history.fetch_accesses(app, since, MORE_USES)?, now);
         let mut note = format!(
             "Recorded since {}, on this computer only.",
-            shown_time(began, "%-d %B %Y")
+            format_time(began, "%-d %B %Y")
         );
         if metric == Metric::Internet {
             note += " Internet use is known for apps in a sandbox of their own; other programs share the computer's connection and are left out.";

@@ -8,10 +8,10 @@ use std::process::Command;
 
 use serde_json::Value;
 
-use crate::history::now;
-use crate::json;
-use crate::process::run;
-use crate::{database::ActivityDatabase, settings::SETTINGS, structures::Space, utils::day_of};
+use crate::utils::json;
+use crate::utils::now;
+use crate::utils::process::run;
+use crate::{config::SETTINGS, database::ActivityDatabase, structures::Space, utils::day_of};
 
 /// Once a day: how much room each app takes, and what is too old to keep.
 pub fn measure(state: &Path) -> rusqlite::Result<()> {

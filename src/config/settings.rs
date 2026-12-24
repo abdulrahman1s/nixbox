@@ -80,7 +80,10 @@ pub struct Activity {
 
 impl Default for Activity {
     fn default() -> Self {
-        Activity { keep_days: 90, apps: BTreeMap::new() }
+        Activity {
+            keep_days: 90,
+            apps: BTreeMap::new(),
+        }
     }
 }
 

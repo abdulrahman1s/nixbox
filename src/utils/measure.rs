@@ -1,4 +1,4 @@
-use crate::history::shown_time;
+use crate::utils::format_time;
 use gtk::glib;
 
 pub const HOUR: i64 = 3600;
@@ -9,7 +9,7 @@ pub fn hour_of(time: f64) -> i64 {
 }
 
 pub fn day_of(time: f64) -> String {
-    shown_time(time, "%Y-%m-%d")
+    format_time(time, "%Y-%m-%d")
 }
 
 /// The start of a day, `later` days after the one of `time`. Days have 23 or
@@ -58,21 +58,21 @@ pub fn format_duration(seconds: f64) -> String {
 
 /// `today 14:05`, `yesterday 9:00`, `3 December, 14:05`.
 pub fn format_moment(when: f64, now: f64) -> String {
-    let clock = shown_time(when, "%H:%M");
+    let clock = format_time(when, "%H:%M");
     let day = midnight(when, 0);
     if day == midnight(now, 0) {
         format!("today {clock}")
     } else if day == midnight(now, -1) {
         format!("yesterday {clock}")
     } else {
-        format!("{}, {clock}", shown_time(when, "%-d %B"))
+        format!("{}, {clock}", format_time(when, "%-d %B"))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::history::now;
+    use crate::utils::now;
 
     #[test]
     fn formats() {

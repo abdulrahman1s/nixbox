@@ -22,13 +22,11 @@ mod units;
 mod windows;
 
 use crate::{
+    config::{paths::repo_path, registry},
     database::ActivityDatabase,
-    history::now,
-    process::run,
-    sources,
     structures::*,
-    text::{is, regex},
-    utils::*,
+    utils::process::run,
+    utils::{is_match, measure::*, now, regex, time::*},
 };
 use devices::{fetch_app, fetch_devices, fetch_process, fetch_streams};
 use names::{Origin, find_app, find_sandbox};
@@ -85,8 +83,9 @@ impl Recorder {
     fn new(database: ActivityDatabase) -> Self {
         let own = fetch_cgroup("self").unwrap_or_default();
         let session = own.ancestors().find(|part| {
-            part.file_name()
-                .is_some_and(|name| is(regex!(r"\Auser@\d+\.service\z"), &name.to_string_lossy()))
+            part.file_name().is_some_and(|name| {
+                is_match(regex!(r"\Auser@\d+\.service\z"), &name.to_string_lossy())
+            })
         });
         // A restart must neither lose nor repeat what was counted.
         let saved: Saved = database
@@ -284,7 +283,7 @@ pub fn run_forever(state: &Path) -> std::result::Result<(), String> {
         .map_err(|error| format!("cannot write the history: {error}"))?;
     let lock = fs::File::create(state.join("activity.lock")).map_err(|error| error.to_string())?;
     lock.try_lock().map_err(|_| "already running")?;
-    sources::register(&repo_path());
+    registry::register(&repo_path());
 
     let (stop, stopped) = mpsc::channel();
     ctrlc::set_handler(move || {
