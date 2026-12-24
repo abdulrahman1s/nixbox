@@ -1,6 +1,6 @@
 import unittest
 
-from app_updates import highlight
+from nixbox import highlight
 
 
 class HighlightTest(unittest.TestCase):

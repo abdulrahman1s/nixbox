@@ -228,7 +228,7 @@ def survey():
         Item("dev", "Developer caches", "npm, Cargo, Bun, pip, uv, Go, Gradle, pnpm and Yarn",
              "Package managers download these again when a project needs them. Projects and installed tools are not touched.",
              sum(dev.values()), ", ".join(str(folder.relative_to(home)) for folder in dev), list(dev)),
-        Item("own", "App Updates files", "Unfinished downloads and saved release notes",
+        Item("own", "Nixbox files", "Unfinished downloads and saved release notes",
              "Unfinished downloads start over the next time.", sum(sizes[folder] for folder in own), "", own),
     ]
 

@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from app_updates import cleanup, generations
+from nixbox import cleanup, generations
 
 
 class GenerationsTest(unittest.TestCase):

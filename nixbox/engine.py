@@ -33,7 +33,7 @@ PKEXEC, SUDO = "/run/wrappers/bin/pkexec", "/run/wrappers/bin/sudo"
 # up systemd-run and others there.
 ROOT_ENV = ("/run/current-system/sw/bin/env", "PATH=/run/wrappers/bin:/run/current-system/sw/bin")
 DISMISSED, REFUSED = 126, 127  # pkexec: prompt closed; not allowed, or no prompt
-INSTALLED = "etc/app-updates/installed.json"
+INSTALLED = "etc/nixbox/installed.json"
 CONFIGURATION = f'nixosConfigurations."{SETTINGS.configuration}"'
 SYSTEM_ATTR = f"{CONFIGURATION}.config.system.build.toplevel"
 GIB = 1024**3
@@ -106,12 +106,12 @@ class Plan:
 
 
 def repo_path():
-    return Path(os.environ.get("APP_UPDATES_REPO") or SETTINGS.flake).expanduser()
+    return Path(os.environ.get("NIXBOX_REPO") or SETTINGS.flake).expanduser()
 
 
 def state_path():
     """Partial downloads, settings and history."""
-    return Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "app-updates"
+    return Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "nixbox"
 
 
 def load_settings():
@@ -194,7 +194,7 @@ def installed_versions(repo, profile=PROFILE):
 
 def is_present(app, names):
     """Whether one of these store names is the app; a pin can outlive it."""
-    return app.indirect or any(re.match(re.escape(app.pname) + r"-v?\d", name) for name in names)
+    return app.indirect or app.unpinned or any(re.match(re.escape(app.pname) + r"-v?\d", name) for name in names)
 
 
 def check(repo, sizes=True):
@@ -207,6 +207,8 @@ def check(repo, sizes=True):
 
     def one(app):
         status = Status(app, installed[app.id])
+        if app.unpinned:
+            return status
         try:
             status.latest = app.latest()
             if sizes and status.outdated:
@@ -236,8 +238,8 @@ def remembered(repo):
     try:
         sources.register(repo)
         installed = installed_versions(repo)
-        found = [Status(app, installed[app.id], known[app.id][0], known[app.id][1])
-                 for app in APPS if known and app.id in known and app.id in installed and not app.hidden]
+        found = [Status(app, installed[app.id], *((known[app.id][0], known[app.id][1]) if app.id in known else ()))
+                 for app in APPS if known and (app.id in known or app.unpinned) and app.id in installed and not app.hidden]
         return (in_order(found), when) if found else ([], 0)
     except (OSError, ValueError, LookupError, TypeError):
         return [], 0
@@ -611,7 +613,7 @@ class Updater:
     def update(self, apps):
         """Update the apps. Returns the installed Plan."""
         lock = self._lock()
-        work = Path(tempfile.mkdtemp(prefix="app-updates-"))
+        work = Path(tempfile.mkdtemp(prefix="nixbox-"))
         try:
             self._require_space()
             before, installed = read_pins(self.repo), installed_versions(self.repo)

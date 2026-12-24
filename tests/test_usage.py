@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from app_updates import engine, usage
+from nixbox import engine, usage
 
 
 class UsageTest(unittest.TestCase):

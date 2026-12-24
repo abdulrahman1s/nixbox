@@ -5,8 +5,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from app_updates import cleanup, engine, nixcache, sources, system
-from app_updates.engine import Cancelled
+from nixbox import cleanup, engine, nixcache, sources, system
+from nixbox.engine import Cancelled
 
 DRY_RUN = """evaluation warning: x
 these 2 derivations will be built:

@@ -2,30 +2,39 @@
 , makeDesktopItem, copyDesktopItems, git, nix, nvd, zsh, jq, btrfs-progs, kmod }:
 
 python3Packages.buildPythonApplication {
-  pname = "app-updates";
+  pname = "nixbox";
   version = (lib.importTOML ../pyproject.toml).project.version;
   pyproject = true;
 
   src = lib.fileset.toSource {
     root = ../.;
-    fileset = lib.fileset.unions [ ../app_updates ../tests ../pyproject.toml ];
+    fileset = lib.fileset.unions [ ../nixbox ../tests ../pyproject.toml ];
   };
 
   build-system = [ python3Packages.setuptools ];
-  dependencies = [ python3Packages.pygobject3 ];
+  dependencies = [ python3Packages.pygobject3 python3Packages.brotli ];
   nativeBuildInputs = [ wrapGAppsHook4 gobject-introspection copyDesktopItems ];
   buildInputs = [ libadwaita adwaita-icon-theme ];
 
+  # Adwaita's icons under names of our own, so that they look the same in every theme.
+  postInstall = ''
+    icons=$out/share/icons/hicolor/symbolic/apps
+    mkdir -p $icons
+    for name in $(grep -oh '"nixbox-[a-z-]*-symbolic"' nixbox/*.py | tr -d '"' | sort -u); do
+      cp "$(find ${adwaita-icon-theme}/share/icons/Adwaita/symbolic -name "''${name#nixbox-}.svg" | grep .)" $icons/$name.svg
+    done
+  '';
+
   desktopItems = [
     (makeDesktopItem {
-      name = "io.github.abdulrahman1s.AppUpdates";
-      desktopName = "App Updates";
-      comment = "Update apps and the system, check security and free disk space";
-      exec = "app-updates";
-      icon = "system-software-update";
+      name = "io.github.abdulrahman1s.Nixbox";
+      desktopName = "Nixbox";
+      comment = "Find, install and update apps, and decide what they may use";
+      exec = "nixbox";
+      icon = "system-software-install";
       categories = [ "System" "PackageManager" ];
-      keywords = [ "upgrade" "version" "release" "security" "size" "clean" ];
-      startupWMClass = "io.github.abdulrahman1s.AppUpdates";
+      keywords = [ "store" "install" "apps" "permissions" "upgrade" "updates" "security" "size" "clean" ];
+      startupWMClass = "io.github.abdulrahman1s.Nixbox";
     })
   ];
 
@@ -39,10 +48,10 @@ python3Packages.buildPythonApplication {
   unittestFlags = [ "-s" "tests" "-t" "." ];
 
   meta = {
-    description = "Update the apps and the system of a NixOS flake";
-    homepage = "https://github.com/abdulrahman1s/app-updates";
+    description = "An app store for your NixOS configuration, with permissions";
+    homepage = "https://github.com/abdulrahman1s/nixbox";
     license = lib.licenses.mit;
-    mainProgram = "app-updates";
+    mainProgram = "nixbox";
     platforms = [ "x86_64-linux" ];
   };
 }

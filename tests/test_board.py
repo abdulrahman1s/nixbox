@@ -4,7 +4,7 @@ try:
     import gi
     gi.require_version("Gtk", "4.0")
     gi.require_version("Adw", "1")
-    from app_updates import board
+    from nixbox import board
 except (ImportError, ValueError):
     board = None
 

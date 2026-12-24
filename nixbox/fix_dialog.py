@@ -1,28 +1,22 @@
-"""Repair an app that was added from GitHub, or change what it may use."""
+"""Repair an app that was added from GitHub."""
 
-import json
 import threading
 
 from gi.repository import Adw, Gdk, GLib, Gtk
 
 from . import engine, pictures
-from .add import FOLDERS, PRESETS
 from .change_dialog import ChangeDialog, WriterRows
 from .fix import Fixer
-from .sources import ADDED
 from .widgets import clear, icon_button, label, paragraph, text_button
 
 FIXING = [("finding", "Read its package"), ("inspecting", "Look inside the app"), ("thinking", "Correct the package"),
           ("trying", "Build it and start it once"), ("building", "Check the whole system"), ("installing", "Install")]
-ACCESS_ONLY = [step for step in FIXING if step[0] not in ("inspecting", "thinking")]
 
 
 class FixDialog(ChangeDialog):
     def __init__(self, window, app):
         super().__init__(window, f"Fix {app.name}", FIXING, 680)
         self.app, self.said, self.pictures = app, "", []
-        self.info = json.loads((window.repo / ADDED / app.id / "app.json").read_text())
-        self.access = {name: list(self.info[name]) for name in ("presets", "folders")}
         self._form()
 
     def _form(self):
@@ -49,14 +43,10 @@ class FixDialog(ChangeDialog):
         self.writer = WriterRows("Fixed by")
         if self.writer.there:
             self.body.append(self.writer)
-        self.switches = {}
-        if self.info["kind"] == "gui" and self.info.get("sandbox", True):
-            self._access_rows()
         self.fix_button = text_button(f"Fix with {self.writer.now().name}" if self.writer.there else "Fix", self._fix, ["pill", "suggested-action"])
         if self.writer.there:
             self.writer.assistant.connect("notify::selected", lambda *_: self.fix_button.set_label(f"Fix with {self.writer.now().name}"))
-        self.save_button = text_button("Save Permissions", self._save, ["pill"], visible=bool(self.switches))
-        self._buttons(self.save_button, self.fix_button)
+        self._buttons(self.fix_button)
         self._show_pictures()
         self.set_focus(self.text)
 
@@ -142,46 +132,14 @@ class FixDialog(ChangeDialog):
         self._show_pictures()
         self.text.grab_focus()
 
-    def _access_rows(self):
-        group = Adw.ExpanderRow(title="What it may use", subtitle="Change this yourself, without an assistant")
-        for kind, name, title, text in [("presets", name, name.capitalize(), text) for name, text in PRESETS.items()] + \
-                [("folders", name, f"{name} folder", "read and change your files there") for name in FOLDERS]:
-            title = {"gpu": "Graphics card", "x11": "Old-style windows (X11)", "systray": "Tray icon", "mpris": "Media keys", "usb": "USB",
-                     "portals": "File chooser", "network": "Internet", "audio": "Sound", "webcam": "Camera"}.get(name, title)
-            row = Adw.SwitchRow(title=title, subtitle=text[0].upper() + text[1:], active=name in self.access[kind])
-            row.connect("notify::active", lambda *_: self._check_form())
-            self.switches[kind, name] = row
-            group.add_row(row)
-        listing = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, css_classes=["boxed-list"])
-        listing.append(group)
-        self.body.append(listing)
-
-    def _chosen(self):
-        """The permissions as the switches have them, in the order they were."""
-        if not self.switches:
-            return {name: list(self.info[name]) for name in ("presets", "folders")}
-        chosen = {}
-        for kind in ("presets", "folders"):
-            on = [name for (of, name), row in self.switches.items() if of == kind and row.get_active()]
-            chosen[kind] = [name for name in self.info[kind] if name in on] + [name for name in on if name not in self.info[kind]]
-        return chosen
-
     def _check_form(self):
         text = self.text.get_buffer()
         self.said = text.get_text(text.get_start_iter(), text.get_end_iter(), False).strip()
-        self.access = self._chosen()
         self.fix_button.set_sensitive(bool((self.said or self.pictures) and self.writer.there))
-        self.save_button.set_sensitive(any(self.access[name] != self.info[name] for name in self.access))
 
     def _fix(self):
-        self._begin(FIXING, self.said, self.writer.chosen(), self.pictures)
-
-    def _save(self):
-        self._begin(ACCESS_ONLY, "", None)
-
-    def _begin(self, steps, complaint, assistant, shown=()):
-        self.steps_given, access = steps, self.access
-        self.run(lambda emit, confirm: Fixer(self.app.id, complaint, access, self.window.repo, emit, confirm, privileged=(engine.PKEXEC,),
+        said, shown, assistant = self.said, self.pictures, self.writer.chosen()
+        self.run(lambda emit, confirm: Fixer(self.app.id, said, None, self.window.repo, emit, confirm, privileged=(engine.PKEXEC,),
                                              control=self.window.new_control(), assistant=assistant, pictures=shown), self._fixed)
 
     def _after_failure(self):

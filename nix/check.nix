@@ -10,7 +10,7 @@ let
         boot.isContainer = true;
         system.stateVersion = "26.05";
         networking.hostName = "example";
-        programs.app-updates = { enable = true; flake = "~/nixos"; source = ./example; } // settings;
+        programs.nixbox = { enable = true; flake = "~/nixos"; source = ./example; } // settings;
       }
     ];
   };
@@ -21,26 +21,32 @@ let
     apps = [ claude ];
     persistRoot = "/persist";
     system = { enable = true; branch = "trunk"; };
-    addedApps.sandbox = { id, presets, configDir, ... }: pkgs.writeShellScriptBin id "echo ${configDir} ${toString presets}";
+    addedApps.permissions.secrets = "saved passwords";
+    addedApps.sandbox = { id, presets, configDir, ... }: pkgs.writeShellScriptBin id "echo ${toString configDir} ${toString presets}";
   };
+  inherit (nixpkgs) lib;
   inherit (system) config;
   etc = config.environment.etc;
   apps = config.system.build.addedApps;
   failures = settings: map (entry: entry.message) (builtins.filter (entry: !entry.assertion) (configure settings).assertions);
 in
-assert config.programs.app-updates.addedApps.dataDirectories
+assert config.programs.nixbox.addedApps.dataDirectories
   == [ ".config/hello-tool" ".local/share/hello-tool" ".config/hello-window" ".local/share/hello-window" ];
 assert apps.hello-source.src.url == "https://github.com/example/hello-source/archive/refs/tags/v1.0.tar.gz";
-assert nixpkgs.lib.hasSuffix "/${(nixpkgs.lib.importJSON ./example/app-updates/versions.json).hello-commit.rev}.tar.gz" apps.hello-commit.src.url;
+assert lib.hasSuffix "/${(lib.importJSON ./example/nixbox/versions.json).hello-commit.rev}.tar.gz" apps.hello-commit.src.url;
 assert apps.hello-page.src.url == "https://example.org/files/hello-1.0.whl";
 assert apps.hello-editor.src.url == "https://marketplace.visualstudio.com/_apis/public/gallery/publishers/example/vsextensions/hello/1.0/vspackage";
 # The rest of the configuration gets the packages themselves.
-assert builtins.attrNames system.pkgs.addedApps == [ "hello-commit" "hello-editor" "hello-library" "hello-page" "hello-plain" "hello-service" "hello-source" "hello-tool" "hello-window" ];
+assert builtins.attrNames system.pkgs.addedApps == [ "hello-changed" "hello-commit" "hello-editor" "hello-library" "hello-nixpkgs" "hello-page" "hello-plain" "hello-service" "hello-source" "hello-tool" "hello-window" ];
 assert system.pkgs.addedApps.hello-window.pname == "hello-window";
 # Without an app.json, a folder only holds a package; "install" can say the same of an app.
 assert !(apps ? hello-library);
-assert builtins.filter (nixpkgs.lib.hasPrefix "hello-") (map nixpkgs.lib.getName config.environment.systemPackages)
-  == [ "hello-plain" "hello-tool" "hello-window" ];
+assert builtins.filter (lib.hasPrefix "hello-") (map lib.getName config.environment.systemPackages)
+  == [ "hello-changed" "hello-plain" "hello-tool" "hello-window" ];
+# From nixpkgs: no pin, the version of the package, and no release to look into.
+assert system.pkgs.addedApps.hello-nixpkgs.outPath == system.pkgs.hello.outPath;
+assert lib.elem "hello" (map lib.getName config.environment.systemPackages);
+assert apps.hello-changed.version == system.pkgs.hello.version;
 assert apps.hello-service.src.url == "https://downloads.claude.ai/claude-code-releases/1.0/linux-x64/claude.zst";
 assert apps.hello-tool.src.url == "https://github.com/example/hello-tool/releases/download/v1.0/hello-tool.tar.gz";
 assert apps.hello-plain.src.url == "https://registry.npmjs.org/hello-plain/-/hello-plain-1.0.tgz";
@@ -52,33 +58,35 @@ assert builtins.length (failures { apps = [ claude claude ]; }) == 1;
 assert (configure { }).system.build.addedApps.hello-plain.installed.pname == "hello-plain";
 assert !(builtins.tryEval (configure { }).system.build.addedApps.hello-window.installed.drvPath).success;
 
-pkgs.runCommand "app-updates-module-check" { nativeBuildInputs = [ pkgs.python3 pkgs.jq ]; } ''
+pkgs.runCommand "nixbox-module-check" { nativeBuildInputs = [ pkgs.python3 pkgs.jq ]; } ''
   set -euo pipefail
   test "$(${apps.hello-window.installed}/bin/hello-window)" = "hello-window wayland audio"
+  test "$(${apps.hello-changed.installed}/bin/hello-changed)" = "wayland secrets"
   test "${apps.hello-tool.installed.pname}" = hello-tool
   test "$(cat ${system.pkgs.addedApps.hello-library})" = "next to hello-tool"
   test "$(${apps.hello-plain.installed}/bin/hello)" = plain
   # The hidden trial leaves out what the user has not agreed to yet.
   grep -q hello-window ${apps.hello-window.trial}
 
-  cp ${etc."app-updates/installed.json".source} installed.json
-  jq -e '. == {"claude": "2.0.0", "hello-commit": "0-unstable-2026-01-02.0304", "hello-editor": "1.0", "hello-page": "1.0", "hello-plain": "1.0",
+  cp ${etc."nixbox/installed.json".source} installed.json
+  jq -e '. == {"claude": "2.0.0", "hello-changed": "${system.pkgs.hello.version}", "hello-nixpkgs": "${system.pkgs.hello.version}", "hello-commit": "0-unstable-2026-01-02.0304", "hello-editor": "1.0", "hello-page": "1.0", "hello-plain": "1.0",
     "hello-service": "1.0", "hello-source": "1.0", "hello-tool": "1.0", "hello-window": "1.0"}' installed.json
-  export APP_UPDATES_CONFIG=${etc."app-updates/config.json".source} PYTHONPATH=${../.} PYTHONDONTWRITEBYTECODE=1
+  export NIXBOX_CONFIG=${etc."nixbox/config.json".source} PYTHONPATH=${../.} PYTHONDONTWRITEBYTECODE=1
   python3 - <<'END'
   from pathlib import Path
-  from app_updates import engine, github, sources
-  from app_updates.settings import SETTINGS
+  from nixbox import engine, github, sources
+  from nixbox.settings import SETTINGS
   sources.register(Path("${./example}"))
-  assert [app.id for app in sources.APPS] == ["claude", "hello-commit", "hello-editor", "hello-page", "hello-plain", "hello-service", "hello-source", "hello-tool", "hello-window"]
+  assert [app.id for app in sources.APPS] == ["claude", "hello-changed", "hello-commit", "hello-editor", "hello-nixpkgs", "hello-page", "hello-plain", "hello-service", "hello-source", "hello-tool", "hello-window"]
   for id, url in {"hello-source": "${apps.hello-source.src.url}", "hello-page": "${apps.hello-page.src.url}", "hello-editor": "${apps.hello-editor.src.url}"}.items():
       assert sources.find(id).url("1.0") == url, id
   assert sources.find("hi").url("1.0") == "${apps.hello-plain.src.url}"
   assert list(sources.CATEGORIES) == "${toString (import ./categories.nix)}".split()
   assert [sources.find(id).category for id in ("claude", "hello-tool", "hello-plain")] == ["AI", "Development", "Other"]
-  assert sources.PIN_FILES == ("app-updates/versions.json",)
+  assert sources.PIN_FILES == ("nixbox/versions.json",)
   assert engine.repo_path() == Path.home() / "nixos"
   assert 'nixosConfigurations."example"' in engine.SYSTEM_ATTR
+  assert SETTINGS.permissions == {"secrets": "saved passwords"} and sources.find("hello-changed").unpinned
   assert SETTINGS.sandbox and SETTINGS.persistRoot == "/persist" and github.branch() == "trunk"
   END
   touch $out

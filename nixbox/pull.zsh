@@ -82,7 +82,7 @@ _pull() {
     # Other files edited here and changed by the update: merge the two, or
     # stop before anything is touched. Plain copies rather than git stash,
     # which also records unrelated staged files and cannot be popped over them.
-    backup=$(mktemp -d "$flake/.git/app-updates.XXXXXX") || return
+    backup=$(mktemp -d "$flake/.git/nixbox.XXXXXX") || return
     command mkdir -- "$backup/mine" "$backup/merged" "$backup/parts" || return
     incoming=("${(@0)$(git -C "$flake" diff --name-only -z HEAD "$rev")}")
     for file in "${(@0)$(git -C "$flake" diff --name-only -z HEAD)}"; do

@@ -1,9 +1,12 @@
-# Apps added from the window ("Add from GitHub") or with `app-updates add`.
+# The apps you manage with Nixbox.
 #
-# Every folder in `addedApps.directory` is one app: `app.json` says where its
-# releases are and what it may access, `package.nix` how to install the release
+# Every folder in `addedApps.directory` is one app: `app.json` says where it
+# comes from and what it may access, `package.nix` how to install the release
 # file. The version is in the `pins` file. Both files are written by
-# app_updates/add.py, which also checks them, and can be edited by hand.
+# nixbox/add.py, which also checks them, and can be edited by hand.
+#
+# An app of `"type": "nixpkgs"` has no pin: its version is the one of the
+# system's nixpkgs. Its package.nix is optional, for changes to the package.
 #
 # Windowed apps run in the sandbox that `addedApps.sandbox` makes, with exactly
 # the presets and folders that app.json lists, unless it says `"sandbox": false`.
@@ -18,7 +21,7 @@
 { config, lib, pkgs, ... }:
 
 let
-  cfg = config.programs.app-updates;
+  cfg = config.programs.nixbox;
   root = cfg.source + "/${cfg.addedApps.directory}";
   packageIds = lib.optionals (builtins.pathExists root)
     (lib.attrNames (lib.filterAttrs (_: type: type == "directory") (builtins.readDir root)));
@@ -27,7 +30,9 @@ let
 
   describe = id: lib.importJSON (root + "/${id}/app.json");
 
-  # The release file, as app_updates/sources.py pins it.
+  fromNixpkgs = id: (describe id).type or "github" == "nixpkgs";
+
+  # The release file, as nixbox/sources.py pins it.
   sourceOf = pkgs: id:
     let
       app = describe id;
@@ -65,39 +70,44 @@ let
   # Each package.nix takes what it needs of these.
   packageOf = pkgs: id:
     let
-      package = import (root + "/${id}/package.nix");
-      release = lib.optionalAttrs (lib.elem id ids) {
+      file = root + "/${id}/package.nix";
+      attribute = (describe id).attribute or id;
+      package = import file;
+      release = lib.optionalAttrs (lib.elem id ids && !fromNixpkgs id) {
         inherit (sourceOf pkgs id) src extraFiles;
         pin = pins.${id};
         inherit (pins.${id}) version;
       };
     in
-    pkgs.callPackage package (builtins.intersectAttrs (lib.functionArgs package) release);
+    if lib.elem id ids && fromNixpkgs id && !builtins.pathExists file
+    then lib.attrByPath (lib.splitString "." attribute) (throw "added app ${id}: nixpkgs has no package ${attribute}") pkgs
+    else pkgs.callPackage package (builtins.intersectAttrs (lib.functionArgs package) release);
 
   load = id:
     let
       app = describe id;
-      inherit (sourceOf pkgs id) src;
+      src = if fromNixpkgs id then package else (sourceOf pkgs id).src;
       package = pkgs.addedApps.${id};
       gui = app.kind == "gui";
       confined = gui && app.sandbox or true;
       sandboxed = presets:
         if cfg.addedApps.sandbox == null
-        then throw "added app ${id} opens windows; set programs.app-updates.addedApps.sandbox, or \"sandbox\": false in its app.json"
-        else cfg.addedApps.sandbox {
+        then throw "added app ${id} opens windows; set programs.nixbox.addedApps.sandbox, or \"sandbox\": false in its app.json"
+        else cfg.addedApps.sandbox ({
           inherit id package presets;
           inherit (app) name command folders dataDirs;
           configDir = if app.configDir == "" then null else app.configDir;
-        };
+        } // lib.optionalAttrs (app ? desktopFile) { inherit (app) desktopFile; });
     in
     {
       inherit src package;
       install = app.install or true;
       dataDirs = lib.optional (app.configDir != "") ".config/${app.configDir}" ++ app.dataDirs;
+      version = if fromNixpkgs id then lib.getVersion package else pins.${id}.version;
       installed =
         assert lib.assertMsg (lib.elem (app.category or "Other") (import ./categories.nix))
           "${cfg.addedApps.directory}/${id}/app.json: category must be one of ${toString (import ./categories.nix)}";
-        assert lib.assertMsg (package.pname == id) "${cfg.addedApps.directory}/${id}: pname must be \"${id}\"";
+        assert lib.assertMsg (fromNixpkgs id || package.pname == id) "${cfg.addedApps.directory}/${id}: pname must be \"${id}\"";
         if confined then sandboxed app.presets
         else package;
 
@@ -111,7 +121,7 @@ let
 
       # Starts the app in its sandbox on a hidden screen, before the user has
       # agreed to its permissions: without sound, camera or devices.
-      trial = if !confined then pkgs.writeText "${id}-no-trial" "" else
+      trial = if !confined || !((sandboxed app.presets).nixboxTrial or true) then pkgs.writeText "${id}-no-trial" "" else
       pkgs.writeShellScript "${id}-trial" ''
         export PATH=${lib.makeBinPath [ pkgs.sway pkgs.bash pkgs.dbus pkgs.systemd pkgs.coreutils ]}:/run/wrappers/bin
         export TRY_PYTHON=${pkgs.python3}/bin/python3 TRY_DATA_DIRS=${pkgs.xdg-desktop-portal}/share
@@ -132,7 +142,7 @@ let
         ${lib.optionalString gui ''
           # grep -L answers 1 when it lists a file, which pipefail would take for a failure.
           count=$( (grep -Ls '^NoDisplay=true' ${package}/share/applications/*.desktop || true) | wc -l)
-          if [ "$count" != 1 ]; then
+          if [ "$count" != 1 ] && ${lib.boolToString (!(app ? desktopFile))}; then
             echo "share/applications must hold exactly one visible desktop entry, found $count"
             exit 1
           fi
@@ -154,11 +164,11 @@ let
   apps = lib.genAttrs ids load;
 in
 {
-  options.programs.app-updates.addedApps = {
+  options.programs.nixbox.addedApps = {
     directory = lib.mkOption {
       type = lib.types.str;
       default = "added-apps";
-      description = "Folder of the flake for apps added from their GitHub page.";
+      description = "Folder of the flake that holds the apps, a folder each.";
     };
     sandbox = lib.mkOption {
       type = lib.types.nullOr (lib.types.functionTo lib.types.package);
@@ -171,6 +181,15 @@ in
         can be added. The README describes the arguments.
       '';
     };
+    permissions = lib.mkOption {
+      type = lib.types.attrsOf lib.types.str;
+      default = { };
+      example = { secrets = "your saved passwords, in the login keyring"; };
+      description = ''
+        Further presets that `sandbox` understands, with what each one allows.
+        Nixbox offers them as switches. An assistant can never ask for them.
+      '';
+    };
     dataDirectories = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       readOnly = true;
@@ -179,11 +198,11 @@ in
   };
 
   config = lib.mkMerge [
-    { programs.app-updates.addedApps.dataDirectories = lib.optionals cfg.enable (lib.concatMap (app: app.dataDirs) (lib.attrValues apps)); }
+    { programs.nixbox.addedApps.dataDirectories = lib.optionals cfg.enable (lib.concatMap (app: app.dataDirs) (lib.attrValues apps)); }
     (lib.mkIf cfg.enable {
       nixpkgs.overlays = [ (final: _: { addedApps = lib.genAttrs packageIds (packageOf final); }) ];
       environment.systemPackages = map (app: app.installed) (lib.filter (app: app.install) (lib.attrValues apps));
-      # For app_updates/add.py: added apps by step.
+      # For nixbox/add.py: added apps by step.
       system.build.addedApps = apps;
     })
   ];

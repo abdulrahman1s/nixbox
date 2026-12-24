@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 
 from .settings import SETTINGS
 
-USER_AGENT = "app-updates"
+USER_AGENT = "nixbox"
 TIMEOUT = 20
 ATTEMPTS = 3
 
@@ -30,7 +30,7 @@ ADDED = SETTINGS.addedApps
 
 
 # In the order in which the window lists them.
-CATEGORIES = ("AI", "Development", "Internet", "Media", "Games", "System", "Other")
+CATEGORIES = ("AI", "Development", "Internet", "Media", "Office", "Games", "System", "Terminal", "Other")
 
 
 class SourceError(Exception):
@@ -176,7 +176,11 @@ class App:
     # so the names in the system need not show it.
     indirect: bool = False
     kernel_module: bool = False  # takes effect with a restart
+    unpinned: bool = False  # its version comes with the system
+    gui: bool = False
+    confined: bool = False  # it runs in a sandbox, with permissions to manage
     fixable: bool = False  # fix.py can start it and read about it
+    info: dict = field(default_factory=dict)  # its whole app.json
 
     @property
     def pname(self):
@@ -508,12 +512,22 @@ class PageApp(App):
         return Release({"version": version, "hash": download.hash}, [download])
 
 
-KINDS = {"github": GitHubApp, "source": SourceApp, "npm": NpmApp, "vscode": VscodeApp, "page": PageApp, "claude-code": Claude, "chatgpt": ChatGPT}
+@dataclass(eq=False)
+class NixpkgsApp(App):
+    """Installed as nixpkgs has it, so a system update brings new versions."""
+
+    attribute: str = ""
+
+    def __post_init__(self):
+        self.attribute, self.unpinned = self.attribute or self.id, True
+
+
+KINDS = {"nixpkgs": NixpkgsApp, "github": GitHubApp, "source": SourceApp, "npm": NpmApp, "vscode": VscodeApp, "page": PageApp, "claude-code": Claude, "chatgpt": ChatGPT}
 NAMES = {"listTags": "list_tags", "allNotes": "all_notes", "extraFiles": "extra"}  # in JSON: in this file
 
 
 # What an app.json may say about its releases, as in the module's `apps`.
-RELEASE = ("type", "repo", "follow", "extension", "page", "tag", "asset", "pattern", "listTags", "allNotes", "extraFiles")
+RELEASE = ("type", "attribute", "repo", "follow", "extension", "page", "tag", "asset", "pattern", "listTags", "allNotes", "extraFiles")
 
 
 def define(info):
@@ -540,12 +554,14 @@ def added_app(id, info):
     app.added, app.indirect, app.kernel_module = True, not info.get("install", True), info.get("kernelModule", False)
     # Themes and libraries have no command.
     app.fixable = bool(info["command"] and info.get("repo"))
+    app.info, app.gui = info, info.get("kind") == "gui"
+    app.confined = app.gui and info.get("sandbox", True)
     return app
 
 
 def register(repo):
     """Bring APPS in line with the added-apps folder of a checkout. An app
-    that is already known stays the same object."""
+    that is already known stays the same object, with what changed."""
     found = {}
     for file in sorted((repo / ADDED).glob("*/app.json")):
         try:
@@ -553,8 +569,12 @@ def register(repo):
         except (OSError, ValueError, KeyError, TypeError, SourceError):
             continue  # Nix reports what is wrong with it
     APPS[:] = [app for app in APPS if not getattr(app, "added", False) or app.id in found]
-    known = {app.id for app in APPS}
-    APPS.extend(app for id, app in found.items() if id not in known)
+    known = {app.id: app for app in APPS}
+    for id, app in found.items():
+        if id not in known:
+            APPS.append(app)
+        elif type(known[id]) is type(app) and known[id].added:
+            known[id].__dict__.update(app.__dict__)
 
 
 def find(name):

@@ -1,4 +1,4 @@
-"""Add an app from its GitHub page.
+"""Add an app from its GitHub page or from nixpkgs.
 
 The release file is found, downloaded and looked into here. Claude or Codex
 only writes the package from those facts; its answer is checked, built, and
@@ -287,7 +287,10 @@ def claimed_folders(tree):
 def problem_with(answer, id, version, taken):
     """What is wrong with an answer, or None. `taken` finds a home folder that
     the configuration already uses."""
-    package = answer["package"]
+    return package_problem(answer["package"], id, version) or settings_problem(answer, id, taken)
+
+
+def package_problem(package, id, version):
     for pattern, name in FORBIDDEN.items():
         if match := re.search(pattern, package):
             return f"package.nix must not use {name} (found `{match[0]}`)"
@@ -295,6 +298,10 @@ def problem_with(answer, id, version, taken):
         return f"package.nix contains the version number {version}; use ${{version}}"
     if not re.search(rf'pname\s*=\s*"{re.escape(id)}"', package):
         return f'pname must be "{id}"'
+    return None
+
+
+def settings_problem(answer, id, taken):
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]*", answer["command"]):
         return "command must be a plain file name"
     if not re.fullmatch(r"[A-Za-z0-9._-]*", answer["icon"]):
@@ -304,7 +311,7 @@ def problem_with(answer, id, version, taken):
             return f"{field} must be one line of at most {limit} characters"
     if answer["category"] not in CATEGORIES:
         return f"category must be one of {', '.join(CATEGORIES)}"
-    unknown = set(answer["presets"]) - set(PRESETS) or set(answer["folders"]) - set(FOLDERS)
+    unknown = set(answer["presets"]) - set(PRESETS) - set(SETTINGS.permissions) or set(answer["folders"]) - set(FOLDERS)
     if unknown:
         return f"unknown presets or folders: {', '.join(sorted(unknown))}"
     if answer["kind"] == "gui" and answer.get("sandbox", True) and not {"wayland", "x11"} & set(answer["presets"]):
@@ -345,7 +352,8 @@ class PackageWriter(Changer):
 
     def _describe(self, tree, id, info, package):
         self._write(tree, f"{ADDED}/{id}/app.json", json.dumps(info, indent=2, ensure_ascii=False) + "\n")
-        self._write(tree, f"{ADDED}/{id}/package.nix", package.rstrip() + "\n")
+        if package is not None:
+            self._write(tree, f"{ADDED}/{id}/package.nix", package.rstrip() + "\n")
 
     def _inspect(self, tree, work, id):
         link = work / "contents"
@@ -365,21 +373,21 @@ class PackageWriter(Changer):
             "", "===== What the release file holds =====", contents[:60_000],
             "", "===== README (beginning) =====", found.readme[:12_000]])
 
-    def _build_parts(self, tree, work, id):
+    def _build_parts(self, tree, work, id, parts=("package", "installed", "check", "trial")):
         """Build the app, its sandbox, the start check and the trial."""
         for old in work.glob("app*"):
             old.unlink()
         return self._build(tree, work / "app", options=["--print-build-logs"],
-                           attributes=[self._attribute(id, part) for part in ("package", "installed", "check", "trial")])
+                           attributes=[self._attribute(id, part) for part in parts])
 
-    def _start_once(self, work, info):
+    def _start_once(self, work, info, link="app-3"):
         """Start a windowed app in its own sandbox on a hidden screen (try_app.py).
         Returns what went wrong, or None."""
         self.trial = {}
         if info["kind"] != "gui" or not info.get("sandbox", True):
             return None
         try:
-            self.trial = json.loads(self._query([str((work / "app-3").resolve())], work, "the trial failed")[0])
+            self.trial = json.loads(self._query([str((work / link).resolve())], work, "the trial failed")[0])
         except (UpdateError, ValueError, OSError):
             return None  # says nothing about the app
         if not self.trial.get("tried") or self.trial["window"] or self.trial["exit"] is None:
@@ -401,7 +409,23 @@ class PackageWriter(Changer):
 
     @staticmethod
     def access_text(names):
-        return ", ".join(ACCESS.get(name) or (f"your {name} folder" if name in FOLDERS else PRESETS[name].split(",")[0].split(";")[0]) for name in names)
+        known = {**PRESETS, **SETTINGS.permissions}
+        return ", ".join(ACCESS.get(name) or (f"your {name} folder" if name in FOLDERS else known.get(name, name).split(",")[0].split(";")[0]) for name in names)
+
+    @staticmethod
+    def _no_command_twice(commands, name):
+        """Two packages with the same command would hide one another."""
+        for command in commands:
+            if existing := shutil.which(command, path="/run/current-system/sw/bin:/etc/profiles/per-user/" + engine.Path.home().name + "/bin"):
+                raise UpdateError(f"You already have a command called {command} ({engine.Path(existing).resolve()}), so {name} was not added")
+
+    @staticmethod
+    def reach_text(info, confined):
+        if not confined:
+            what = "It opens windows" if info["kind"] == "gui" else f"It is a terminal program ({info['command']})"
+            return f"{what} and runs without a sandbox, so it can read your files. Add it only if you trust the project."
+        access = [ACCESS[name] for name in info["presets"] if name in ACCESS] + [f"your {folder} folder" for folder in info["folders"]]
+        return "It runs in a sandbox. " + (f"It can use: {', '.join(access)}." if access else "It gets no internet, sound or folders of yours.")
 
     def _tell_problem(self, problem):
         self.emit("ai", part="problem", text=problem[-1500:])
@@ -429,6 +453,8 @@ class PackageWriter(Changer):
             if answer["kind"] == "gui" and info.get("sandbox", True) and not SETTINGS.sandbox:
                 raise UpdateError(f"{answer['name']} opens windows, and your configuration has no sandbox for such apps (addedApps.sandbox); nothing was changed. "
                                   "It can be added without one, if you trust it")
+            # The assistant does not know the permissions of the user's own sandbox.
+            answer["presets"] += [name for name in info["presets"] if name in SETTINGS.permissions and name not in answer["presets"]]
             for field in ANSWERED:
                 info[field] = answer[field].strip() if isinstance(answer[field], str) else list(dict.fromkeys(answer[field]))
             self._describe(tree, id, info, answer["package"])
@@ -494,25 +520,13 @@ class Adder(PackageWriter):
         sources.register(self.repo)
         return answer["name"], answer["command"] if answer["kind"] == "cli" else "", next_boot
 
-    @staticmethod
-    def _no_command_twice(commands, name):
-        """Two packages with the same command would hide one another."""
-        for command in commands:
-            if existing := shutil.which(command, path="/run/current-system/sw/bin:/etc/profiles/per-user/" + engine.Path.home().name + "/bin"):
-                raise UpdateError(f"You already have a command called {command} ({engine.Path(existing).resolve()}), so {name} was not added")
-
     def _propose(self, found, answer, id, system):
         text = [f"{answer['summary']}. Version {found.version}, from github.com/{found.repo} "
                 f"({found.about.get('stargazers_count', 0):,} stars)."]
         confined = answer["kind"] == "gui" and self.sandbox
         if confined:
-            access = [ACCESS[name] for name in answer["presets"] if name in ACCESS] + [f"your {folder} folder" for folder in answer["folders"]]
-            if self.trial_text():
-                text.append(self.trial_text())
-            text.append("It runs in a sandbox. " + (f"It can use: {', '.join(access)}." if access else "It gets no internet, sound or folders of yours."))
-        else:
-            what = "It opens windows" if answer["kind"] == "gui" else f"It is a terminal program ({answer['command']})"
-            text.append(f"{what} and runs without a sandbox, so it can read your files. Add it only if you trust the project.")
+            text += [self.trial_text()] if self.trial_text() else []
+        text.append(self.reach_text(answer, confined))
         if answer["note"].strip():
             text.append(answer["note"].strip()[:400])
         others = [change for change in engine.other_changes(self._diff(system), [])

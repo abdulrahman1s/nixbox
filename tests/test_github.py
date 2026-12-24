@@ -5,8 +5,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from app_updates import github
-from app_updates.sources import SHARED, SourceError
+from nixbox import github
+from nixbox.sources import SHARED, SourceError
 
 
 def run(sha, file=github.CACHE_RUN, status="completed", conclusion="success"):

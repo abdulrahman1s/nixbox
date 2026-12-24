@@ -3,8 +3,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from app_updates import notes, sources
-from app_updates.sources import Notes, find
+from nixbox import notes, sources
+from nixbox.sources import Notes, find
 
 
 class MarkdownTest(unittest.TestCase):

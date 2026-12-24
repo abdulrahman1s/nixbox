@@ -1,6 +1,6 @@
 """Pin the newest release of every shared app, without a window or a system.
 
-  app-updates-pin apps.json versions.json
+  nixbox-pin apps.json versions.json
 
 For a nightly job. `apps.json` is the list given to the module's `apps`
 option; the ones with `"pins": "local"` are left alone. Standard library only.
@@ -32,7 +32,7 @@ def main():
     try:
         refresh([sources.define(info) for info in wanted], Path(sys.argv[2]))
     except sources.SourceError as error:
-        sys.exit(f"app-updates-pin: {error}")
+        sys.exit(f"nixbox-pin: {error}")
 
 
 if __name__ == "__main__":

@@ -1,2 +1,2 @@
-# As CATEGORIES in app_updates/sources.py.
-[ "AI" "Development" "Internet" "Media" "Games" "System" "Other" ]
+# As CATEGORIES in nixbox/sources.py.
+[ "AI" "Development" "Internet" "Media" "Office" "Games" "System" "Terminal" "Other" ]

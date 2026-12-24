@@ -5,9 +5,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from app_updates import engine, pin, sources, system
+from nixbox import engine, pin, sources, system
 
-PINS = "app-updates/versions.json"
+PINS = "nixbox/versions.json"
 
 
 def git(folder, *command):

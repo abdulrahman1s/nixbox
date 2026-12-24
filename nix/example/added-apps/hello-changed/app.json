@@ -1,0 +1,5 @@
+{
+  "name": "Hello Changed", "summary": "From nixpkgs, with changes, in a sandbox", "category": "Other", "kind": "gui", "command": "hello", "icon": "",
+  "type": "nixpkgs", "attribute": "hello",
+  "presets": ["wayland", "secrets"], "folders": [], "configDir": "", "dataDirs": []
+}

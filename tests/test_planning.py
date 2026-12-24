@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from app_updates import download, planning
+from nixbox import download, planning
 
 
 def line(**event):

@@ -1,10 +1,10 @@
-# programs.app-updates: installs the program and tells it about this
-# configuration, through /etc/app-updates/config.json (app_updates/settings.py).
+# programs.nixbox: installs the program and tells it about this
+# configuration, through /etc/nixbox/config.json (nixbox/settings.py).
 { config, lib, pkgs, ... }:
 
 let
   inherit (lib) mkOption mkEnableOption types;
-  cfg = config.programs.app-updates;
+  cfg = config.programs.nixbox;
 
   nullable = type: description: mkOption { type = types.nullOr type; default = null; inherit description; };
   readPins = file: lib.importJSON (cfg.source + "/${file}");
@@ -53,8 +53,8 @@ in
 {
   imports = [ ./added-apps.nix ];
 
-  options.programs.app-updates = {
-    enable = mkEnableOption "App Updates";
+  options.programs.nixbox = {
+    enable = mkEnableOption "Nixbox";
     package = mkOption {
       type = types.package;
       default = pkgs.callPackage ./package.nix { };
@@ -64,7 +64,7 @@ in
     flake = mkOption {
       type = types.str;
       example = "/home/alice/nixos";
-      description = "The Git checkout of your NixOS configuration. App Updates edits it after an installation. `~` is the user's home folder.";
+      description = "The Git checkout of your NixOS configuration. Nixbox edits it after an installation. `~` is the user's home folder.";
     };
     source = mkOption {
       type = types.path;
@@ -79,13 +79,13 @@ in
     };
     pins = mkOption {
       type = types.str;
-      default = "app-updates/versions.json";
+      default = "nixbox/versions.json";
       description = "Versions file for this computer's pins, relative to the flake. Added apps are pinned here.";
     };
     sharedPins = mkOption {
       type = types.nullOr types.str;
       default = null;
-      description = "A second versions file that is also refreshed elsewhere, such as by a nightly job with `app-updates-pin`.";
+      description = "A second versions file that is also refreshed elsewhere, such as by a nightly job with `nixbox-pin`.";
     };
     apps = mkOption {
       type = types.listOf app;
@@ -120,16 +120,16 @@ in
     assertions = [
       {
         assertion = lib.all (info: pins ? ${info.id} || info.hidden) cfg.apps;
-        message = "programs.app-updates: no version is pinned for ${lib.concatMapStringsSep ", " (info: info.id) (lib.filter (info: !(pins ? ${info.id}) && !info.hidden) cfg.apps)}";
+        message = "programs.nixbox: no version is pinned for ${lib.concatMapStringsSep ", " (info: info.id) (lib.filter (info: !(pins ? ${info.id}) && !info.hidden) cfg.apps)}";
       }
       {
         assertion = lib.allUnique (map (info: info.id) cfg.apps);
-        message = "programs.app-updates.apps: an id is used twice";
+        message = "programs.nixbox.apps: an id is used twice";
       }
       {
         assertion = lib.all (info: !(lib.elem info.type [ "github" "source" "claude-code" ]) || info.repo != null) cfg.apps
           && lib.all (info: info.type != "github" || info.asset != null) cfg.apps;
-        message = "programs.app-updates.apps: an app from GitHub needs `repo` and `asset`";
+        message = "programs.nixbox.apps: an app from GitHub needs `repo` and `asset`";
       }
     ];
 
@@ -137,14 +137,16 @@ in
     # Installing asks for the password through polkit.
     security.polkit.enable = true;
 
-    environment.etc."app-updates/config.json".text = builtins.toJSON {
+    environment.etc."nixbox/config.json".text = builtins.toJSON {
       inherit (cfg) flake configuration pins sharedPins persistRoot;
       apps = map appSettings cfg.apps;
       addedApps = cfg.addedApps.directory;
       sandbox = cfg.addedApps.sandbox != null;
+      inherit (cfg.addedApps) permissions;
       system = if cfg.system.enable then removeAttrs cfg.system [ "enable" ] else null;
     };
     # The versions this system was built with. The checkout can be ahead of it.
-    environment.etc."app-updates/installed.json".text = builtins.toJSON (lib.mapAttrs (_: pin: pin.version) pins);
+    environment.etc."nixbox/installed.json".text = builtins.toJSON (lib.mapAttrs (_: pin: pin.version) pins
+      // lib.mapAttrs (_: app: app.version) config.system.build.addedApps);
   };
 }

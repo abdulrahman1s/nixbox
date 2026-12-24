@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from app_updates import cache, engine, github, sources
+from nixbox import cache, engine, github, sources
 
 
 class CacheTest(unittest.TestCase):

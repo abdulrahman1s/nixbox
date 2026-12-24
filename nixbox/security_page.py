@@ -77,11 +77,11 @@ class SecurityPage(Gtk.Box):
         return found
 
     def _update(self, app):
-        self.window.views.set_visible_child_name("apps")
+        self.window.show_page("apps")
         self.window.start([app])
 
     def _system(self):
-        self.window.views.set_visible_child_name("system")
+        self.window.show_page("system")
 
     def show_report(self):
         clear(self.box)

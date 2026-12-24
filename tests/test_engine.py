@@ -7,8 +7,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from app_updates import cli, engine, sources
-from app_updates.sources import LOCAL, SHARED, find
+from nixbox import cli, engine, sources
+from nixbox.sources import LOCAL, SHARED, find
 
 
 class EngineTest(unittest.TestCase):

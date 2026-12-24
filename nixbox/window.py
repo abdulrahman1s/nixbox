@@ -1,4 +1,4 @@
-"""The App Updates window (GTK 4, libadwaita)."""
+"""The Nixbox window (GTK 4, libadwaita)."""
 
 import os
 import re
@@ -14,25 +14,27 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
 
 from . import engine, highlight, notes, usage  # noqa: E402
-from .change_dialog import AddDialog  # noqa: E402
+from .app_dialog import AppDialog  # noqa: E402
 from .clean_page import CleanPage  # noqa: E402
-from .fix_dialog import FixDialog  # noqa: E402
+from .discover_page import DiscoverPage  # noqa: E402
 from .generations_page import GenerationsPage  # noqa: E402
 from .history_dialog import HistoryDialog  # noqa: E402
 from .cli import describe_download, human_size  # noqa: E402
+from .permissions_page import PermissionsPage  # noqa: E402
 from .security_page import SecurityPage  # noqa: E402
 from .sizes_page import SizesPage  # noqa: E402
 from .settings import SETTINGS  # noqa: E402
 from .system import SystemUpdater  # noqa: E402
 from .system_page import SystemPage  # noqa: E402
-from .widgets import MEGABYTE, Progress, clear, hero, label, page_box, scrolled, text_button  # noqa: E402
+from .widgets import MEGABYTE, Progress, app_tile, clear, hero, label, page_box, scrolled, text_button  # noqa: E402
 from .widgets import icon_button  # noqa: E402
 
-APP_ID = "io.github.abdulrahman1s.AppUpdates"
+APP_ID = "io.github.abdulrahman1s.Nixbox"
 
 CSS = """
 .hero-title { font-size: 1.7em; font-weight: 800; }
 .app-tile { border-radius: 12px; background: alpha(currentColor, 0.08); min-width: 44px; min-height: 44px; }
+.app-tile-large { border-radius: 18px; min-width: 76px; min-height: 76px; }
 .app-name { font-weight: 600; }
 .version-new { font-weight: 700; color: @accent_color; }
 /* The desktop theme makes windows see-through; text over text is unreadable. */
@@ -68,18 +70,9 @@ PHASES = {
 
 class AppRow(Gtk.ListBoxRow):
     def __init__(self, window, status):
-        super().__init__(activatable=False, selectable=False)
+        super().__init__(activatable=True, selectable=False)
         self.window, self.status, self.app = window, status, status.app
         self.add_css_class("app-row")
-
-        tile = Gtk.CenterBox(valign=Gtk.Align.CENTER)
-        tile.add_css_class("app-tile")
-        theme = Gtk.IconTheme.get_for_display(Gdk.Display.get_default())
-        if self.app.icon and theme.has_icon(self.app.icon):
-            image = Gtk.Image(icon_name=self.app.icon, pixel_size=32)
-        else:
-            image = Gtk.Image(icon_name="utilities-terminal-symbolic", pixel_size=20)
-        tile.set_center_widget(image)
 
         name = Gtk.Box(spacing=8)
         name.append(label(self.app.name, ["app-name"]))
@@ -90,20 +83,17 @@ class AppRow(Gtk.ListBoxRow):
         self.update_button = Gtk.Button(label="Update", valign=Gtk.Align.CENTER, visible=status.outdated)
         self.update_button.update_property([Gtk.AccessibleProperty.LABEL], [f"Update {self.app.name}"])
         self.update_button.connect("clicked", lambda _button: window.start([self.app]))
-        self.notes = Gtk.Button(label="What's new", valign=Gtk.Align.CENTER, css_classes=["flat"])
+        self.notes = Gtk.Button(label="What's new", valign=Gtk.Align.CENTER, css_classes=["flat"], visible=status.outdated)
         self.notes.update_property([Gtk.AccessibleProperty.LABEL], [f"Release notes for {self.app.name}"])
         self.notes.connect("clicked", lambda _button: NotesDialog(window, status).present(window))
 
         main = Gtk.Box(spacing=12, hexpand=True)
-        main.append(tile)
+        main.append(app_tile(self.app.icon, not self.app.gui))
         main.append(text)
         self.buttons = Gtk.Box(spacing=6, valign=Gtk.Align.CENTER)
-        if self.app.fixable:
-            self.fix = text_button("Fix…", lambda: FixDialog(window, self.app).present(window), ["flat"])
-            self.fix.update_property([Gtk.AccessibleProperty.LABEL], [f"Fix {self.app.name}"])
-            self.buttons.append(self.fix)
         self.buttons.append(self.notes)
         self.buttons.append(self.update_button)
+        self.buttons.append(Gtk.Image(icon_name="go-next-symbolic", css_classes=["dim-label"]))
         self.top = Gtk.Box(spacing=12)
         self.top.append(main)
         self.top.append(self.buttons)
@@ -234,12 +224,12 @@ class NotesDialog(Adw.Dialog):
 def installed():
     """The program that opening the app would start."""
     folders = (f"/etc/profiles/per-user/{GLib.get_user_name()}/bin", "/run/current-system/sw/bin")
-    return next((path.resolve() for path in (Path(folder, "app-updates") for folder in folders) if path.exists()), None)
+    return next((path.resolve() for path in (Path(folder, "nixbox") for folder in folders) if path.exists()), None)
 
 
 class Window(Adw.ApplicationWindow):
     def __init__(self, application):
-        super().__init__(application=application, title="App Updates", default_width=940, default_height=760)
+        super().__init__(application=application, title="Nixbox", default_width=940, default_height=760)
         self.set_size_request(380, 420)
         self.repo = engine.repo_path()
         self.control = engine.download.Control(*engine.load_limits())
@@ -264,22 +254,35 @@ class Window(Adw.ApplicationWindow):
         self.sizes, self.generations, self.clean = SizesPage(self), GenerationsPage(self), CleanPage(self)
         # A tall page must not force its height on the others in a small tile.
         self.views = Adw.ViewStack(vhomogeneous=False, hhomogeneous=False)
-        for page, name, title, icon in ((self.stack, "apps", "Apps", "view-grid-symbolic"),
-                                        (self.system, "system", "System", "computer-symbolic"),
+        self.discover, self.permissions = DiscoverPage(self), PermissionsPage(self)
+        # What keeps the computer in order is behind one tab.
+        self.upkeep = Adw.ViewStack(vhomogeneous=False, hhomogeneous=False, vexpand=True)
+        for page, name, title, icon in ((self.system, "system", "System", "computer-symbolic"),
                                         (self.security, "security", "Security", "security-high-symbolic"),
                                         (self.sizes, "sizes", "Sizes", "drive-harddisk-symbolic"),
                                         (self.generations, "generations", "Generations", "view-list-symbolic"),
                                         (self.clean, "clean", "Clean Up", "user-trash-symbolic")):
             if page is not self.system or SETTINGS.system:
-                self.views.add_titled_with_icon(page, name, title, icon)
+                self.upkeep.add_titled_with_icon(page, name, title, icon)
+        self.kinds = Adw.InlineViewSwitcher(stack=self.upkeep, display_mode=Adw.InlineViewSwitcherDisplayMode.LABELS, halign=Gtk.Align.CENTER)
+        self.maintenance = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.maintenance.append(Gtk.ScrolledWindow(child=self.kinds, vscrollbar_policy=Gtk.PolicyType.NEVER, margin_top=12, margin_bottom=4, margin_start=12, margin_end=12))
+        self.maintenance.append(self.upkeep)
+        for page, name, title, icon in ((self.discover, "discover", "Discover", "system-search-symbolic"),
+                                        (self.stack, "apps", "Apps", "view-grid-symbolic"),
+                                        (self.permissions, "permissions", "Permissions", "security-medium-symbolic"),
+                                        (self.maintenance, "maintenance", "Maintenance", "applications-system-symbolic")):
+            self.views.add_titled_with_icon(page, name, title, icon)
+        self.views.set_visible_child(self.stack)
         self.views.connect("notify::visible-child", self._on_view)
+        self.upkeep.connect("notify::visible-child", self._on_view)
         self.toasts.set_child(self.views)
 
         switcher = Adw.ViewSwitcher(stack=self.views, policy=Adw.ViewSwitcherPolicy.WIDE)
         header = Adw.HeaderBar(title_widget=switcher)
         self.refresh_button = icon_button("view-refresh-symbolic", "Check again", lambda _button: self.refresh(), ["flat"])
         header.pack_start(self.refresh_button)
-        self.add_button = icon_button("list-add-symbolic", "Add an app from GitHub", lambda _button: AddDialog(self).present(self), ["flat"])
+        self.add_button = icon_button("list-add-symbolic", "Add an app", lambda _button: self.show_page("discover"), ["flat"])
         header.pack_start(self.add_button)
         header.pack_end(self._limits_button())
         header.pack_end(icon_button("document-open-recent-symbolic", "History and undo", lambda _button: HistoryDialog(self).present(self), ["flat"]))
@@ -293,8 +296,8 @@ class Window(Adw.ApplicationWindow):
         # On a narrow tile the page tabs move to the bottom.
         tabs = Adw.ViewSwitcherBar(stack=self.views)
         view.add_bottom_bar(tabs)
-        name = Adw.WindowTitle(title="App Updates")
-        for width in (1180, 640):
+        name = Adw.WindowTitle(title="Nixbox")
+        for width in (860, 640):
             narrow = Adw.Breakpoint.new(Adw.BreakpointCondition.parse(f"max-width: {width}sp"))
             narrow.add_setter(tabs, "reveal", True)
             # No room for a title next to the buttons on the narrowest.
@@ -338,10 +341,23 @@ class Window(Adw.ApplicationWindow):
             self.security.open()  # asks the flaw database once a day
         return GLib.SOURCE_REMOVE
 
-    def _on_view(self, *_):
+    def page_now(self):
         page = self.views.get_visible_child()
-        if page is self.security and not page.loaded:
+        return self.upkeep.get_visible_child() if page is self.maintenance else page
+
+    def show_page(self, name):
+        if name in ("apps", "discover", "permissions"):
+            self.views.set_visible_child_name(name)
+        else:
+            self.upkeep.set_visible_child_name(name)
+            self.views.set_visible_child(self.maintenance)
+
+    def _on_view(self, *_):
+        page = self.page_now()
+        if page is self.discover or page is self.security and not page.loaded:
             page.open()
+        elif page is self.permissions:
+            page.refresh()
         elif page in (self.sizes, self.generations, self.clean):
             page.refresh()  # keeps showing what it has meanwhile
 
@@ -354,12 +370,14 @@ class Window(Adw.ApplicationWindow):
         """The tab gets a dot when something there should not wait."""
         page = self.security
         attacked = any(found.attacked and found.fixed for found in page.report.findings) if page.report else False
-        self.views.get_page(page).set_needs_attention(bool(attacked or page.advice()))
+        urgent = bool(attacked or page.advice())
+        self.upkeep.get_page(page).set_needs_attention(urgent)
+        self.views.get_page(self.maintenance).set_needs_attention(urgent)
         if page.loaded:
             page.show_report()
 
     def refresh(self):
-        page = self.views.get_visible_child()
+        page = self.page_now()
         if self.busy:
             return
         if page is self.stack:
@@ -381,8 +399,6 @@ class Window(Adw.ApplicationWindow):
             self.all_button.set_sensitive(not blocked)
         for row in self.rows.values():
             row.update_button.set_sensitive(not blocked)
-            if hasattr(row, "fix"):
-                row.fix.set_sensitive(not busy)
         self.system.set_busy(busy)
         self.clean.set_busy(busy)
         self.generations.set_busy(busy)
@@ -415,7 +431,7 @@ class Window(Adw.ApplicationWindow):
             if self.away and not isinstance(result, engine.Cancelled):
                 failed = isinstance(result, Exception)
                 if not self.told:
-                    self.announce("It did not work" if failed else "Finished", str(result) if failed else "Open App Updates to see the result.")
+                    self.announce("It did not work" if failed else "Finished", str(result) if failed else "Open Nixbox to see the result.")
                     self.unseen = True
                 self.unseen |= failed
             self.leave()
@@ -604,8 +620,10 @@ class Window(Adw.ApplicationWindow):
                 row = AppRow(self, status)
                 self.rows[status.app] = row
                 listing.append(row)
+            listing.connect("row-activated", lambda _list, row: AppDialog(self, row.status).present(self))
             section.append(listing)
             self.page.append(section)
+        self.views.get_page(self.stack).set_badge_number(len(outdated))
         self.stack.set_visible_child_name("list")
         self.sync_busy()
 
@@ -627,8 +645,10 @@ class Window(Adw.ApplicationWindow):
 
     def changed_apps(self):
         """An app was added or removed."""
-        if self.views.get_visible_child() is self.sizes:
-            self.sizes.refresh()
+        if self.page_now() in (self.sizes, self.permissions):
+            self.page_now().refresh()
+        elif self.discover.packages:
+            self.discover.show()  # says which ones are installed
         self.check()
 
     # ── Updating ─────────────────────────────────────────────
@@ -749,7 +769,7 @@ class Window(Adw.ApplicationWindow):
             if not self.answer.is_set():
                 self.question = self.dialog(heading, body, action, on_answer=answered, details=details)
                 if self.away:
-                    self.announce(heading, "Open App Updates to answer.", urgent=True)
+                    self.announce(heading, "Open Nixbox to answer.", urgent=True)
             return GLib.SOURCE_REMOVE
 
         GLib.idle_add(show)
@@ -835,7 +855,7 @@ class Window(Adw.ApplicationWindow):
 
     def toast(self, text):
         if self.away:
-            self.announce("App Updates", text)
+            self.announce("Nixbox", text)
         self.toasts.add_toast(Adw.Toast(title=GLib.markup_escape_text(text), timeout=5))
 
     # ── Going on without a window ────────────────────────────
@@ -844,7 +864,7 @@ class Window(Adw.ApplicationWindow):
         if window is self and self.busy and not self.away:
             self.away = True
             self.set_visible(False)
-            self.announce("Going on in the background", "Open App Updates to see the progress or to cancel.")
+            self.announce("Going on in the background", "Open Nixbox to see the progress or to cancel.")
         return True  # keep the hook
 
     def end(self):
@@ -856,7 +876,7 @@ class Window(Adw.ApplicationWindow):
         self.destroy()
 
     def _look_for_newer(self):
-        self.newer.set_title("A newer App Updates is installed" +
+        self.newer.set_title("A newer Nixbox is installed" +
                              (". Restarting stops the update, but keeps what was downloaded." if self.updater else ""))
         self.newer.set_revealed(installed() not in (None, self.get_application().program))
 
@@ -890,7 +910,7 @@ class Window(Adw.ApplicationWindow):
         self.told = True
         note = Gio.Notification.new(title)
         note.set_body(text)
-        note.set_icon(Gio.ThemedIcon.new("system-software-update"))
+        note.set_icon(Gio.ThemedIcon.new("system-software-install"))
         note.set_priority(Gio.NotificationPriority.HIGH if urgent else Gio.NotificationPriority.NORMAL)
         note.set_default_action("app.show")
         self.get_application().send_notification("state", note)

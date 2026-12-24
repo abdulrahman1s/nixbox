@@ -4,7 +4,7 @@ import gi
 
 gi.require_version("Adw", "1")
 gi.require_version("Gtk", "4.0")
-from gi.repository import Adw, Gtk, Pango  # noqa: E402
+from gi.repository import Adw, Gdk, Gtk, Pango  # noqa: E402
 
 MEGABYTE = 1000**2
 
@@ -30,6 +30,17 @@ def text_button(text, handler, classes=(), **properties):
     button = Gtk.Button(label=text, valign=Gtk.Align.CENTER, css_classes=list(classes), **properties)
     button.connect("clicked", lambda _button: handler())
     return button
+
+
+def app_tile(icon, terminal=False, large=False):
+    """An app's icon on a rounded square, or a stand-in when the theme has none."""
+    tile = Gtk.CenterBox(valign=Gtk.Align.CENTER, halign=Gtk.Align.CENTER, css_classes=["app-tile", *(["app-tile-large"] if large else [])])
+    if icon and Gtk.IconTheme.get_for_display(Gdk.Display.get_default()).has_icon(icon):
+        image = Gtk.Image(icon_name=icon, pixel_size=52 if large else 32)
+    else:
+        image = Gtk.Image(icon_name="nixbox-utilities-terminal-symbolic" if terminal else "nixbox-package-x-generic-symbolic", pixel_size=32 if large else 20)
+    tile.set_center_widget(image)
+    return tile
 
 
 def scrolled(box):

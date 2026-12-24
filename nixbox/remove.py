@@ -84,13 +84,21 @@ class Remover(Changer):
         """`name` and `path` as the Sizes page has them."""
         super().__init__(*args, **options)
         self.name, self.path = plain_name(re.sub(r" \(\w+\)$", "", name)), path
+        self.id = None  # of added-apps
         self.folders = []  # those an added app names itself
 
     def _change(self, tree, work, before):
         sources.register(self.repo)
         self.emit("finding")
         listing = before.result()
-        entries = [entry for entry in listing["packages"] if entry["path"] == self.path] \
+        # One of added-apps can be installed under another name than its own.
+        installed = listing.get("apps", {})
+        asked = sources.find(self.name)
+        self.id = next((id for id, path in installed.items() if path and path == self.path), asked.id if asked and asked.id in installed else None)
+        if self.id and not installed[self.id]:
+            raise UpdateError(f"{self.name} is part of something else in your configuration, so it cannot be removed here")
+        path = installed[self.id] if self.id else self.path
+        entries = [entry for entry in listing["packages"] if entry["path"] == path] \
             or [entry for entry in listing["packages"] if plain_name(entry["name"]) == self.name]
         if not entries:
             raise UpdateError(f"Your configuration does not install anything called {self.name}")
@@ -122,13 +130,13 @@ class Remover(Changer):
         """Edit the copy until this app, and only it, is gone."""
         files = sorted({repo_file(entry["file"]) or "" for entry in entries} - {""})
         # What a list calls an app can be its command rather than its name.
-        added = [app for app in sources.APPS if getattr(app, "added", False) and app.id in names]
+        added = [app for app in sources.APPS if app.added and (app.id == self.id if self.id else app.id in names)]
         if added:
             info = json.loads((tree / sources.ADDED / added[0].id / "app.json").read_text())
             self.folders = [f".config/{info['configDir']}"] * bool(info["configDir"]) + info["dataDirs"]
-            for file in sorted((tree / sources.ADDED / added[0].id).iterdir()):
+            for file in sorted(path for path in (tree / sources.ADDED / added[0].id).rglob("*") if path.is_file()):
                 self._write(tree, str(file.relative_to(tree)), None)
-            self.pins = {added[0]: None}
+            self.pins = {} if added[0].unpinned else {added[0]: None}
             engine.write_pins(tree, self.pins)
             if self._proven(tree, listing, names) is None:
                 return

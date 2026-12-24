@@ -9,9 +9,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
-from app_updates import download, nixcache
-from app_updates.download import Control, DownloadError, Fetcher, Stopped, fetch_to_store
-from app_updates.sources import Download
+from nixbox import download, nixcache
+from nixbox.download import Control, DownloadError, Fetcher, Stopped, fetch_to_store
+from nixbox.sources import Download
 
 DATA = bytes(range(256)) * 4096  # 1 MiB
 

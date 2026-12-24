@@ -1,4 +1,4 @@
-# App Updates
+# Nixbox
 
 **Update one app on NixOS without updating everything else.**
 
@@ -10,14 +10,14 @@ configuration for you, and only after the result is built and installed.
 ![The Apps page, listing apps with their installed and newest versions](docs/window.png)
 
 ```console
-$ app-updates check
+$ nixbox check
 Available
 claude     2.1.0 -> 2.1.4  (61.2 MB)
 
 Development
 hyperfine  1.20.0  up to date
 
-$ app-updates update claude
+$ nixbox update claude
 ```
 
 ## What it does
@@ -61,15 +61,15 @@ the like bring one; a bare window manager may not.
 
 ```nix
 {
-  inputs.app-updates = {
-    url = "github:abdulrahman1s/app-updates";
+  inputs.nixbox = {
+    url = "github:abdulrahman1s/nixbox";
     inputs.nixpkgs.follows = "nixpkgs";
   };
 
-  outputs = { nixpkgs, app-updates, ... }: {
+  outputs = { nixpkgs, nixbox, ... }: {
     nixosConfigurations.my-pc = nixpkgs.lib.nixosSystem {
       system = "x86_64-linux";
-      modules = [ app-updates.nixosModules.default ./configuration.nix ];
+      modules = [ nixbox.nixosModules.default ./configuration.nix ];
     };
   };
 }
@@ -78,7 +78,7 @@ the like bring one; a bare window manager may not.
 **2. Turn it on:**
 
 ```nix
-programs.app-updates = {
+programs.nixbox = {
   enable = true;
   flake = "/home/alice/nixos"; # your checkout, which it edits
   source = ./.;                # the same folder, for Nix to read
@@ -91,15 +91,15 @@ or `../.` one folder down.
 **3. Create the versions file** and let Git know it, or the flake cannot see it:
 
 ```console
-$ mkdir app-updates && echo '{}' > app-updates/versions.json
-$ git add app-updates/versions.json
+$ mkdir nixbox && echo '{}' > nixbox/versions.json
+$ git add nixbox/versions.json
 ```
 
-Rebuild, then open **App Updates** or run `app-updates`.
+Rebuild, then open **Nixbox** or run `nixbox`.
 
 > [!NOTE]
 > The entry in `nixosConfigurations` is expected to be called like your host. If
-> it is not, set `programs.app-updates.configuration`.
+> it is not, set `programs.nixbox.configuration`.
 
 ## Pin an app
 
@@ -107,7 +107,7 @@ An app that updates on its own needs three things: a pin, a package that reads
 it, and a definition that says where releases are. For
 [hyperfine](https://github.com/sharkdp/hyperfine):
 
-**The pin**, in `app-updates/versions.json`. App Updates keeps it current:
+**The pin**, in `nixbox/versions.json`. Nixbox keeps it current:
 
 ```json
 {
@@ -124,7 +124,7 @@ Get the first hash with `nix store prefetch-file <url>`.
 
 ```nix
 { lib, stdenv, fetchurl }:
-let pin = (lib.importJSON ./app-updates/versions.json).hyperfine;
+let pin = (lib.importJSON ./nixbox/versions.json).hyperfine;
 in stdenv.mkDerivation {
   pname = "hyperfine";
   inherit (pin) version;
@@ -139,7 +139,7 @@ in stdenv.mkDerivation {
 **The definition:**
 
 ```nix
-programs.app-updates.apps = [
+programs.nixbox.apps = [
   {
     id = "hyperfine"; # its key in versions.json
     name = "Hyperfine";
@@ -194,7 +194,7 @@ Install the package as usual, for example in `environment.systemPackages`.
 ## Add apps from GitHub
 
 ```console
-$ app-updates add https://github.com/sharkdp/hyperfine
+$ nixbox add https://github.com/sharkdp/hyperfine
 ```
 
 This needs [Claude Code](https://claude.com/claude-code) or
@@ -210,7 +210,7 @@ Say once how to make one. The function gets the app and its permissions, and ret
 `bin/<id>`:
 
 ```nix
-programs.app-updates.addedApps.sandbox =
+programs.nixbox.addedApps.sandbox =
   { id, package, command, name, presets, folders, configDir, dataDirs }:
   mySandbox {
     inherit package;
@@ -238,7 +238,7 @@ For an app that has to reach all your files, or when you have no sandbox to
 offer. It then runs like any other installed program:
 
 ```console
-$ app-updates add --no-sandbox https://github.com/owner/project
+$ nixbox add --no-sandbox https://github.com/owner/project
 ```
 
 In the window, turn off **Sandbox**. For an app you already have, write
@@ -298,7 +298,7 @@ stdenv.mkDerivation {
 ```
 
 The pin goes in the versions file, as in [Pin an app](#pin-an-app). Remove the
-app from `programs.app-updates.apps` if it was there.
+app from `programs.nixbox.apps` if it was there.
 
 | Optional field | Default | |
 | --- | --- | --- |
@@ -336,7 +336,7 @@ Off by default. Turn them on when your configuration is on GitHub and changes
 there, for example because a workflow updates `flake.lock` every night:
 
 ```nix
-programs.app-updates.system = {
+programs.nixbox.system = {
   enable = true;
   branch = "main"; # the checkout must be on it
 };
@@ -348,12 +348,12 @@ Update button keep their version.
 <details>
 <summary><b>With a binary cache that CI fills</b></summary>
 
-App Updates can prefer the newest commit that needs no compiling. After CI has
+Nixbox can prefer the newest commit that needs no compiling. After CI has
 uploaded everything, let it store the SHA-256 of the `flake.lock` it built in the
 cache, as a plain text file:
 
 ```nix
-programs.app-updates.system = {
+programs.nixbox.system = {
   cache = "https://cache.example.org"; # exactly as in nix.settings.substituters
   cacheDigest = "ci/flake-lock-hash";  # the text file's place in it
   cacheWorkflow = "build-cache.yml";   # shows whether a build is running
@@ -375,9 +375,9 @@ Pins that a nightly job refreshes for everybody, and pins that belong to one
 computer, can be kept apart:
 
 ```nix
-programs.app-updates = {
+programs.nixbox = {
   sharedPins = "packages/versions.json"; # the job's; apps are here by default
-  pins = "app-updates/versions.json";    # yours; `pins = "local"` and added apps
+  pins = "nixbox/versions.json";    # yours; `pins = "local"` and added apps
   apps = lib.importJSON ./packages/apps.json;
 };
 ```
@@ -385,40 +385,40 @@ programs.app-updates = {
 The job needs neither a window nor a system, only the list of apps as JSON:
 
 ```console
-$ nix run github:abdulrahman1s/app-updates#pin -- packages/apps.json packages/versions.json
+$ nix run github:abdulrahman1s/nixbox#pin -- packages/apps.json packages/versions.json
 ```
 
 ### A home folder that is emptied at boot
 
-Keep `~/.local/state/app-updates`, which holds the history and unfinished
+Keep `~/.local/state/nixbox`, which holds the history and unfinished
 downloads, and the folders of added apps:
 
 ```nix
 environment.persistence."/persist".users.alice.directories =
-  [ ".local/state/app-updates" ]
-  ++ config.programs.app-updates.addedApps.dataDirectories;
+  [ ".local/state/nixbox" ]
+  ++ config.programs.nixbox.addedApps.dataDirectories;
 
 # Deleting an app's settings then deletes the kept copy too.
-programs.app-updates.persistRoot = "/persist";
+programs.nixbox.persistRoot = "/persist";
 ```
 
 ## Commands
 
 | Command | |
 | --- | --- |
-| `app-updates` | Open the window |
-| `app-updates check` | List apps and newer versions |
-| `app-updates update <app>…` or `--all` | Update apps |
-| `app-updates notes <app>` | What changed since your version |
-| `app-updates add <link>` | Add an app from GitHub; `--no-sandbox` lets it run without one |
-| `app-updates fix <app> "<problem>"` | Have an added app repaired |
-| `app-updates remove <app>` | Take an app out of your configuration |
-| `app-updates system` | Install the system update |
-| `app-updates github` | Show new commits and what CI built |
-| `app-updates history`, `undo <number>` | List changes, take one back |
+| `nixbox` | Open the window |
+| `nixbox check` | List apps and newer versions |
+| `nixbox update <app>…` or `--all` | Update apps |
+| `nixbox notes <app>` | What changed since your version |
+| `nixbox add <link>` | Add an app from GitHub; `--no-sandbox` lets it run without one |
+| `nixbox fix <app> "<problem>"` | Have an added app repaired |
+| `nixbox remove <app>` | Take an app out of your configuration |
+| `nixbox system` | Install the system update |
+| `nixbox github` | Show new commits and what CI built |
+| `nixbox history`, `undo <number>` | List changes, take one back |
 
 `--limit 2M` limits the download speed, `--cores 8` the build, `-y` skips the
-question. `app-updates <command> --help` lists the rest.
+question. `nixbox <command> --help` lists the rest.
 
 ## Good to know
 
@@ -441,13 +441,13 @@ $ nix build
 
 | Path | |
 | --- | --- |
-| `app_updates/` | The program. `engine.py` updates apps, `system.py` the system; `*_page.py` and `*_dialog.py` are the window |
+| `nixbox/` | The program. `engine.py` updates apps, `system.py` the system; `*_page.py` and `*_dialog.py` are the window |
 | `nix/module.nix`, `nix/added-apps.nix` | The NixOS module |
 | `nix/check.nix`, `nix/example/` | Its check |
 | `tests/` | Unit tests |
 
 To try changes against your own configuration without installing them, use
-`app-updates check`, which changes nothing:
+`nixbox check`, which changes nothing:
 
 ```console
 $ nix run . -- check

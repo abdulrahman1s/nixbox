@@ -1,0 +1,5 @@
+{
+  "name": "Hello", "summary": "As nixpkgs has it", "category": "Other", "kind": "cli", "command": "hello", "icon": "",
+  "type": "nixpkgs", "attribute": "hello",
+  "presets": [], "folders": [], "configDir": "", "dataDirs": []
+}

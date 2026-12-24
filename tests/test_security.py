@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from app_updates import security
+from nixbox import security
 
 
 def flaw(identifier, product, score=9.8, vendor="v", target="*", listed="*", **limits):

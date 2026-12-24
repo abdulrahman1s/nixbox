@@ -5,8 +5,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from app_updates import add, ai, change, engine, history, remove, sources, undo
-from app_updates.sources import LOCAL, SHARED
+from nixbox import add, ai, change, engine, history, remove, sources, undo
+from nixbox.sources import LOCAL, SHARED
 
 ANSWER = {"possible": True, "reason": "", "name": "Hex Tool", "summary": "Views files", "category": "Development", "kind": "gui", "command": "hex-tool", "icon": "hex-tool",
           "presets": ["wayland", "gpu"], "folders": [], "configDir": "hex-tool", "dataDirs": [], "note": "",
@@ -215,7 +215,7 @@ class CheckoutTest(unittest.TestCase):
             (self.repo / file).write_text(text)
         for command in (["init", "-q"], ["add", "."], ["-c", "user.name=t", "-c", "user.email=t", "commit", "-qm", "t"]):
             subprocess.run(["git", *command], cwd=self.repo, check=True)
-        self.state = Path(folder.name) / "state/app-updates"
+        self.state = Path(folder.name) / "state/nixbox"
         mock.patch.dict("os.environ", XDG_RUNTIME_DIR=str(self.runtime), XDG_STATE_HOME=str(self.state.parent)).start()
         mock.patch.object(remove.cleanup, "leftovers", return_value=[]).start()
         mock.patch.object(remove.cleanup, "lost_paths", return_value={}).start()

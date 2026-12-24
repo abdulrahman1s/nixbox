@@ -3,7 +3,7 @@ import unittest
 try:
     from gi.repository import GdkPixbuf
 
-    from app_updates import pictures
+    from nixbox import pictures
 except (ImportError, ValueError):
     pictures = None
 

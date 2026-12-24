@@ -1,6 +1,6 @@
 import unittest
 
-from app_updates import origins, sizes
+from nixbox import origins, sizes
 
 
 def path(name, letter="a"):

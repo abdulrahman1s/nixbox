@@ -180,5 +180,5 @@ class CleanPage(CleaningPage):
     def _confirm(self, item):
         name = item.title if item.id in ("nix-cache", "own") else item.title[0].lower() + item.title[1:]
         heading = f"Cleaning {name}"
-        self.window.dialog(f"Clean {item.title.lower().replace('nix', 'Nix').replace('app updates', 'App Updates')}?", item.warning,
+        self.window.dialog(f"Clean {item.title.lower().replace('nix', 'Nix')}?", item.warning,
                            "Clean", destructive=True, on_answer=lambda yes: yes and self.clean(item, heading))

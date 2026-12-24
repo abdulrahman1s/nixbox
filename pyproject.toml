@@ -3,16 +3,16 @@ requires = ["setuptools"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "app-updates"
+name = "nixbox"
 version = "0.1.0"
 description = "Update the apps and the system of a NixOS flake"
 requires-python = ">=3.11"
 
 [project.scripts]
-app-updates = "app_updates.cli:main"
+nixbox = "nixbox.cli:main"
 
 [tool.setuptools]
-packages = ["app_updates"]
+packages = ["nixbox"]
 
 [tool.setuptools.package-data]
-app_updates = ["pull.zsh"]
+nixbox = ["pull.zsh"]

@@ -6,5 +6,5 @@ import tempfile
 _state = tempfile.TemporaryDirectory()
 atexit.register(_state.cleanup)
 os.environ["XDG_STATE_HOME"] = _state.name
-# Read when app_updates is first imported.
-os.environ["APP_UPDATES_CONFIG"] = os.path.join(os.path.dirname(__file__), "config.json")
+# Read when nixbox is first imported.
+os.environ["NIXBOX_CONFIG"] = os.path.join(os.path.dirname(__file__), "config.json")

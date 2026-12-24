@@ -70,7 +70,7 @@ def repo_name(repo):
     url = subprocess.run(["git", "remote", "get-url", "origin"], cwd=repo, capture_output=True, text=True).stdout
     found = re.search(r"github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?\s*$", url)
     if not found:
-        raise SourceError("your configuration has no GitHub address; set programs.app-updates.system.repo")
+        raise SourceError("your configuration has no GitHub address; set programs.nixbox.system.repo")
     return found[1]
 
 
