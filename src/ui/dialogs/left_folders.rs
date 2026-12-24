@@ -20,8 +20,10 @@ pub struct LeftFolders {
 type Folders = Vec<(PathBuf, u64)>;
 
 fn shorten(folder: &Path) -> String {
-    let short = folder.strip_prefix(paths::home()).unwrap_or(folder);
-    format!("~/{}", short.display())
+    folder.strip_prefix(paths::home()).map_or_else(
+        |_| folder.display().to_string(),
+        |short| format!("~/{}", short.display()),
+    )
 }
 
 fn indented(text: &str, classes: &[&str]) -> gtk::Label {

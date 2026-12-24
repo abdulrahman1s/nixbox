@@ -151,6 +151,7 @@ impl ChangeProgress {
 
     pub fn end(&self, worked: bool) {
         self.stop_clock();
+        self.thoughts.paint();
         if worked {
             self.steps.finish();
         } else {

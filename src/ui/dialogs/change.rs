@@ -1,6 +1,6 @@
 //! What every dialog shares that changes the configuration.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
@@ -46,6 +46,8 @@ pub struct ChangeDialog {
     pub window: Window,
     pub body: gtk::Box,
     actions: gtk::Box,
+    /// Scroll to the end, where the result is: the steps can fill the dialog.
+    ended: Cell<bool>,
     /// None when nothing runs.
     running: RefCell<Option<Arc<Updater>>>,
 }
@@ -81,8 +83,20 @@ impl ChangeDialog {
             window: window.clone(),
             body,
             actions,
+            ended: Cell::new(false),
             running: RefCell::new(None),
         });
+        port.vadjustment().connect_changed(glib::clone!(
+            #[weak]
+            this,
+            move |place| {
+                if this.ended.get() {
+                    // Now it would be set back to where it was.
+                    let place = place.clone();
+                    glib::idle_add_local_once(move || place.set_value(place.upper()));
+                }
+            }
+        ));
         this.dialog.connect_close_attempt(glib::clone!(
             #[weak]
             this,
@@ -103,6 +117,7 @@ impl ChangeDialog {
     }
 
     pub fn set_body(&self, widgets: &[gtk::Widget]) {
+        self.ended.set(false);
         clear(&self.body);
         for widget in widgets {
             self.body.append(widget);
@@ -128,6 +143,7 @@ impl ChangeDialog {
 
     /// Say how it ended, below the steps.
     pub fn show_result(self: &Rc<Self>, title: &str, text: &str) {
+        self.ended.set(true);
         let title = paragraph(title, &["title-2"]);
         title.set_margin_top(6);
         self.body.append(&title);
@@ -241,6 +257,7 @@ impl ChangeDialog {
             self.window.toast("Cancelled. Nothing was changed.");
             return;
         }
+        self.ended.set(true);
         self.body.append(&paragraph(&error.to_string(), &[]));
         if !error.details().is_empty() {
             self.body.append(&details("Details", error.details()));

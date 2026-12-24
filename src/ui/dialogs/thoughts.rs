@@ -201,7 +201,7 @@ impl Thoughts {
     }
 
     /// Colour the current answer; what is written next can change it.
-    fn paint(&self) {
+    pub fn paint(&self) {
         if !self.waiting.replace(false) {
             return;
         }

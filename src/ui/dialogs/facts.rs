@@ -14,11 +14,11 @@ pub fn new_list() -> gtk::ListBox {
 
 /// A row that says something. The title and the text are shown as they are.
 pub fn new_fact(title: &str, text: &str) -> adw::ActionRow {
-    adw::ActionRow::builder()
-        .use_markup(false)
-        .title(title)
-        .subtitle(text)
-        .build()
+    // Set together, the texts would be read as markup first.
+    let row = adw::ActionRow::builder().use_markup(false).build();
+    row.set_title(title);
+    row.set_subtitle(text);
+    row
 }
 
 /// A fact that leads to a web page, if there is one.
