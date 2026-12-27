@@ -1,5 +1,15 @@
 # Changelog
 
+# [0.3.0](https://github.com/abdulrahman1s/nixbox/compare/v0.2.0...v0.3.0) (2026-12-27)
+
+### Bug Fixes
+
+* keep the exit status of a sandboxed app ([16c8f8b](https://github.com/abdulrahman1s/nixbox/commit/16c8f8b70989954bf43d74357b0c43f8363790ae))
+
+### Features
+
+* hand links to a running app without a second sandbox ([a82942f](https://github.com/abdulrahman1s/nixbox/commit/a82942f59b3f7e35d280232ecf943d932eb8febc))
+
 # [0.2.0](https://github.com/abdulrahman1s/nixbox/compare/v0.1.0...v0.2.0) (2026-12-24)
 
 ### Bug Fixes
