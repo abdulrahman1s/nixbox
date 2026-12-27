@@ -89,6 +89,7 @@ let
     presets = [ "host-network" "wayland" "audio" "separate-user-portals" ];
     homeBinds.rw = [ "/Downloads" ];
     homeBinds.ro = [ "/.config/readonly" ];
+    beforeStart = "echo started >> /tmp/before-start && false";
     extraPerms = { sloth, ... }: {
       bubblewrap.env.TMPDIR = "/run/vault-singleton";
       bubblewrap.bind.rw = [
@@ -307,6 +308,10 @@ pkgs.testers.runNixOSTest {
             ["START", "/", "handoff", "HTTPS://example.org/"],
         ], handed()
         assert starts() == before, "a second sandbox was started"
+        count = "wc -l < /tmp/before-start"
+        earlier = int(machine.succeed(count))
+        machine.succeed(alice("vault"))
+        assert int(machine.succeed(count)) == earlier + 1, "beforeStart did not run once"
 
     with subtest("the shortcut takes nothing the usual way refuses"):
         assert ask(json.dumps({"arguments": ["https://example.org/"]})) == "taken"

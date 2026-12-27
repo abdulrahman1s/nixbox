@@ -58,6 +58,9 @@
 #                      programs. nix/sandbox.nix adds its `module`. Arguments and
 #                      guarantees: separate-user.nix, also for `handoff`, which
 #                      opens links in a running Chromium app much faster.
+#   beforeStart      - a command the desktop user runs on the host before every
+#                      start, also one that the running app takes over. The app
+#                      starts even if it fails, but waits for it.
 #   resourceLimits   - { cpu = "200%"; mem = "4G"; } through a systemd scope.
 #   extraBinNames    - additional names for the launcher.
 #   exportDesktopFiles, desktopFile, displayName, icon, wmClass
@@ -148,6 +151,7 @@ let
     , extraPerms ? { }
     , pathBinding ? null
     , separateUser ? null
+    , beforeStart ? null
     , resourceLimits ? null
     , recordAs ? null
     , extraBinNames ? [ ]
@@ -253,7 +257,7 @@ let
       nixpakLauncher = "${sandbox.config.script}/bin/${entryName}";
 
       launcher = mkLauncher {
-        inherit name appId resourceLimits;
+        inherit name appId beforeStart resourceLimits;
         # An app with its own user has a service for every start.
         recordAs = if separateUser == null then recordAs else null;
         homeFiles = persistFiles persist;
