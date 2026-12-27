@@ -1,5 +1,11 @@
 # Changelog
 
+# [0.4.0](https://github.com/abdulrahman1s/nixbox/compare/v0.3.0...v0.4.0) (2026-12-27)
+
+### Features
+
+* run a command before a sandboxed app starts ([1a2f195](https://github.com/abdulrahman1s/nixbox/commit/1a2f19568629fe932d0554296ccc6e58b9d98142))
+
 # [0.3.0](https://github.com/abdulrahman1s/nixbox/compare/v0.2.0...v0.3.0) (2026-12-27)
 
 ### Bug Fixes
