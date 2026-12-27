@@ -88,8 +88,18 @@
 let
   lib = pkgs.lib;
 
+  # NixPak's launcher sometimes collects the exit status of the app before the
+  # part that waits for it, and panics. To be removed with a NixPak that has the
+  # patch, which then no longer applies.
+  callPackage = file: args:
+    let package = pkgs.callPackage file args; in
+    if package.pname or null == "nixpak-launcher" then
+      package.overrideAttrs { patches = [ ./nixpak-reaper.patch ]; patchFlags = [ "-p2" ]; }
+    else package;
+
   mkNixPak = nixpak.lib.nixpak {
-    inherit lib pkgs;
+    inherit lib;
+    pkgs = pkgs // { inherit callPackage; };
   };
 
   sandboxedXdgUtils = pkgs.callPackage ./xdg-utils.nix { };
