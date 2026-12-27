@@ -24,6 +24,7 @@
       packages.${system} = {
         default = pkgs.callPackage ./nix/package.nix { };
         pin = pkgs.callPackage ./nix/pin.nix { };
+        handoff = pkgs.callPackage ./nix/handoff.nix { };
       };
 
       devShells.${system}.default = pkgs.mkShell {
@@ -36,7 +37,7 @@
       checks.${system} = {
         # The unit tests are not in it: `make test`.
         package = self.packages.${system}.default;
-        pin = self.packages.${system}.pin;
+        inherit (self.packages.${system}) handoff pin;
         tools = import ./nix/check-tools.nix { inherit pkgs; nixbox = self.packages.${system}.default; };
         module = import ./nix/check.nix { inherit self nixpkgs pkgs impermanence; };
       } // nixpkgs.lib.mapAttrs' (file: _: {

@@ -11,8 +11,8 @@ default-run = "nixbox"
 
 [features]
 default = ["app"]
-# The program itself. Without it only nixbox-pin is built, which needs neither
-# GTK nor any other library of the system.
+# The program itself. Without it only nixbox-pin and nixbox-handoff are
+# built, which need neither GTK nor any other library of the system.
 app = [
   "dep:adw", "dep:async-channel", "dep:brotli-decompressor", "dep:bzip2", "dep:clap", "dep:ctrlc",
   "dep:gtk", "dep:liblzma", "dep:pangocairo", "dep:rusqlite", "dep:rustix", "dep:similar", "dep:tempfile", "dep:zstd",
@@ -26,6 +26,11 @@ required-features = ["app"]
 [[bin]]
 name = "nixbox-pin"
 path = "src/bin/pin.rs"
+
+# For nix/sandbox/separate-user.nix.
+[[bin]]
+name = "nixbox-handoff"
+path = "src/bin/handoff.rs"
 
 [[bin]]
 name = "nixbox-record"

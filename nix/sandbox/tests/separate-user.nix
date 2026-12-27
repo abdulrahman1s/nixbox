@@ -7,7 +7,7 @@ let
   # Reports what the app sees, then stays up until told to stop.
   app = pkgs.writeShellScriptBin "vault" ''
     exec ${pkgs.python3.withPackages (p: [ p.jeepney ])}/bin/python3 - "$@" <<'PY'
-    import json, os, socket, subprocess, sys, time
+    import json, os, socket, subprocess, sys, threading, time
     from pathlib import Path
     from jeepney import DBusAddress, new_method_call
     from jeepney.io.blocking import open_dbus_connection
@@ -54,6 +54,26 @@ let
     if key.exists():
         report["paste"] = call("org.freedesktop.portal.Documents", "/org/freedesktop/portal/documents",
             "org.freedesktop.portal.FileTransfer", "RetrieveFiles", "sa{sv}", (key.read_text(), {}))
+    # Takes links the way Chromium does, for `handoff`.
+    listening = Path(os.environ["TMPDIR"], "org.example")
+    listening.mkdir(exist_ok=True)
+    (listening / "SingletonSocket").unlink(missing_ok=True)
+    listener = socket.socket(socket.AF_UNIX)
+    listener.bind(str(listening / "SingletonSocket"))
+    listener.listen()
+    link = home / ".config/vault/SingletonSocket"
+    link.unlink(missing_ok=True)
+    link.symlink_to(listening / "SingletonSocket")
+    def take():
+        while True:
+            connection = listener.accept()[0]
+            message = b"".join(iter(lambda: connection.recv(4096), b""))
+            with open(downloads / "handed", "a") as handed:
+                handed.write(json.dumps(message.decode().split("\0")) + "\n")
+            connection.sendall(b"SHUTDOWN" if (downloads / "ending").exists() else b"ACK")
+            connection.close()
+    threading.Thread(target=take, daemon=True).start()
+
     (downloads / "report.tmp").write_text(json.dumps(report))
     (downloads / "report.tmp").rename(downloads / "report.json")
     while not (downloads / "stop").exists():
@@ -69,7 +89,18 @@ let
     presets = [ "host-network" "wayland" "audio" "separate-user-portals" ];
     homeBinds.rw = [ "/Downloads" ];
     homeBinds.ro = [ "/.config/readonly" ];
+    extraPerms = { sloth, ... }: {
+      bubblewrap.env.TMPDIR = "/run/vault-singleton";
+      bubblewrap.bind.rw = [
+        [ (sloth.mkdir (sloth.concat' sloth.homeDir "/.config/vault/singleton")) "/run/vault-singleton" ]
+      ];
+    };
     separateUser = {
+      handoff = {
+        profile = "/.config/vault";
+        inside = "/run/vault-singleton";
+        outside = "/.config/vault/singleton";
+      };
       adopt = {
         move = [ "/.config/vault" ];
         lock = [ "/.cache/vault" ];
@@ -250,6 +281,94 @@ pkgs.testers.runNixOSTest {
         assert "malformed session" in output, output
         machine.fail("runuser -u nobody -- ${pkgs.socat}/bin/socat - UNIX-CONNECT:/run/sandboxed/vault/launch.sock")
 
+    with subtest("a running app takes links without a second sandbox"):
+        def handed():
+            return [json.loads(line) for line in machine.succeed("cat /home/alice/Downloads/handed 2>/dev/null || true").splitlines()]
+
+        def starts():
+            return int(machine.succeed("journalctl -b --no-pager -o cat -u 'sandboxed-vault@*' | grep -c '^Started' || true"))
+
+        def ask(request):
+            """What the service answers to a program that skips the client."""
+            machine.succeed("rm -f /tmp/request; touch /tmp/request; chmod 644 /tmp/request")
+            for start in range(0, len(request), 50000):
+                machine.succeed(f"printf %s {shlex.quote(request[start:start + 50000])} >> /tmp/request")
+            return machine.succeed(alice("(cat /tmp/request; echo) | timeout 20 ${pkgs.socat}/bin/socat -t 15 - UNIX-CONNECT:/run/sandboxed/vault/handoff.sock 2>/dev/null || true"))
+
+        before, seen = starts(), len(handed())
+        assert before > 0
+        machine.succeed(alice("XDG_ACTIVATION_TOKEN=focus-1 vault --incognito 'https://example.org/?q=a b'"))
+        machine.succeed(alice("vault"))
+        # Also without a session around it: nothing of the session is used.
+        machine.succeed("runuser -u alice -- env -i ${vault}/bin/vault HTTPS://example.org/")
+        assert handed()[seen:] == [
+            ["START", "/", "handoff", "--xdg-activation-token=focus-1", "--incognito", "https://example.org/?q=a b"],
+            ["START", "/", "handoff"],
+            ["START", "/", "handoff", "HTTPS://example.org/"],
+        ], handed()
+        assert starts() == before, "a second sandbox was started"
+
+    with subtest("the shortcut takes nothing the usual way refuses"):
+        assert ask(json.dumps({"arguments": ["https://example.org/"]})) == "taken"
+        seen = len(handed())
+        for argument in [
+            "--remote-debugging-port=9222", "--load-extension=/tmp", "--incognito=x", "--incognito\n",
+            "javascript:1", "file:///etc/passwd", "/etc/passwd", "vault://settings", "",
+            "https://example.org/\0--load-extension=/tmp", "--incognito\0--remote-debugging-port=9222",
+        ]:
+            for arguments in [[argument], ["https://example.org/", argument]]:
+                assert ask(json.dumps({"arguments": arguments})) == "", argument
+        for request in [
+            "", "[]", "{}", "null", "x" * 200000, json.dumps({"arguments": "--incognito"}), json.dumps({"arguments": [["--incognito"]]}),
+            json.dumps({"arguments": ["https://example.org/" + "a" * 40000]}),
+            json.dumps({"arguments": [], "singleton": {"profile": "/tmp"}}),
+        ]:
+            assert ask(request) == "", request[:200]
+        assert len(handed()) == seen, handed()[seen:]
+        # An unusable token is left out, and cannot bring an argument with it.
+        assert ask(json.dumps({"arguments": [], "activation": "a\0--load-extension=/tmp"})) == "taken"
+        assert handed()[seen:] == [["START", "/", "handoff"]]
+        # The checks above need a service that still answers.
+        assert ask(json.dumps({"arguments": ["--incognito"]})) == "taken"
+        for other_user in ["nobody", "sandboxed-other"]:
+            machine.fail(f"runuser -u {other_user} -- ${pkgs.socat}/bin/socat - UNIX-CONNECT:/run/sandboxed/vault/handoff.sock </dev/null")
+
+    with subtest("a silent client keeps nobody else waiting"):
+        machine.succeed(alice("systemd-run --user --unit=silent ${pkgs.bash}/bin/bash -c 'for i in 1 2 3 4 5; do ${pkgs.socat}/bin/socat PIPE UNIX-CONNECT:/run/sandboxed/vault/handoff.sock & done; wait'"))
+        machine.succeed(alice("timeout 5 vault https://example.org/"))
+        machine.succeed(alice("systemctl --user stop silent || true"))
+
+    with subtest("the service that hands over can do nothing else"):
+        pid = machine.succeed("systemctl show nixbox-handoff-vault -p MainPID --value").strip()
+        status = machine.succeed(f"cat /proc/{pid}/status")
+        assert "CapEff:\t0000000000000000" in status and "NoNewPrivs:\t1" in status and "Seccomp:\t2" in status, status
+        assert machine.succeed(f"stat -c %U /proc/{pid}").strip() == "sandboxed-vault"
+        inside = f"nsenter -t {pid} -m -n --setuid $(id -u sandboxed-vault) --setgid $(id -g sandboxed-vault) "
+        machine.fail(inside + "touch /var/lib/sandboxed/vault/.config/vault/written")
+        machine.fail(inside + "ls /home/alice/Downloads")
+        assert "eth0" not in machine.succeed(f"nsenter -t {pid} -n cat /proc/net/dev")
+
+    with subtest("a link to another socket is not followed"):
+        profile = "/var/lib/sandboxed/vault/.config/vault"
+        original = machine.succeed(f"readlink {profile}/SingletonSocket").strip()
+        machine.succeed("systemd-run --unit=trap ${pkgs.socat}/bin/socat UNIX-LISTEN:/run/trap,mode=666,fork SYSTEM:'echo x >> /run/trapped; printf ACK'")
+        machine.wait_for_file("/run/trap")
+        for target in ["/run/trap", "/run/vault-singleton/../trap", "/run/vault-singleton/../../../../../../../run/trap"]:
+            machine.succeed(f"ln -sfn {target} {profile}/SingletonSocket")
+            assert ask(json.dumps({"arguments": []})) == "", target
+        machine.fail("test -e /run/trapped")
+        machine.succeed(f"ln -sfn {original} {profile}/SingletonSocket")
+        assert ask(json.dumps({"arguments": []})) == "taken"
+
+    with subtest("what the running app does not take starts the usual way"):
+        before = starts()
+        machine.succeed(alice("touch Downloads/ending; rm Downloads/report.json"))
+        machine.succeed(alice("systemd-run --user --unit=usual -E PATH=\"$PATH\" -E WAYLAND_DISPLAY=wayland-1 vault https://example.org/"))
+        wait_for_report("usual")
+        assert starts() == before + 1
+        assert json.loads(machine.succeed("cat /home/alice/Downloads/report.json"))["args"] == ["https://example.org/"]
+        machine.succeed(alice("rm Downloads/ending; systemctl --user stop usual"))
+
     with subtest("a second app has its own user, network and data"):
         machine.succeed("install -d -o before -g before -m 0700 /var/lib/other-before /var/lib/other-before/.config /var/lib/other-before/.config/other; echo kept-data > /var/lib/other-before/.config/other/kept; chown before /var/lib/other-before/.config/other/kept")
         machine.succeed("systemd-run --uid=before --unit=before sleep 300")
@@ -262,10 +381,12 @@ pkgs.testers.runNixOSTest {
         machine.succeed("test -e /var/lib/other-before/.config/other/kept")
         machine.fail(alice("ls /var/lib/sandboxed/other"))
 
+    # The service that hands links over stays.
+    running = "ps -u sandboxed-vault -o comm= | grep -vx nixbox-handoff"
     with subtest("the exit status comes back and nothing is left behind"):
         machine.succeed(alice("touch Downloads/stop"))
         machine.wait_until_succeeds(alice("systemctl --user show vault -p ExecMainStatus | grep -q '=7'"), timeout=20)
-        machine.wait_until_fails("pgrep -u sandboxed-vault", timeout=20)
+        machine.wait_until_fails(running, timeout=20)
         assert machine.succeed("ls /run/sandboxed/vault/session").strip() == ""
 
     with subtest("the app stops when the session side dies"):
@@ -273,6 +394,6 @@ pkgs.testers.runNixOSTest {
         machine.succeed(alice("systemd-run --user --unit=again -E PATH=\"$PATH\" -E WAYLAND_DISPLAY=wayland-1 vault"))
         wait_for_report("again")
         machine.succeed(alice("systemctl --user kill --signal=KILL again"))
-        machine.wait_until_fails("pgrep -u sandboxed-vault", timeout=20)
+        machine.wait_until_fails(running, timeout=20)
   '';
 }

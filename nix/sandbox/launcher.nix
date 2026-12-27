@@ -12,7 +12,9 @@
 #                 as its own user (separate-user.nix); nixpak starts the usual one.
 #   8. homeFiles: created when missing; the bind of a missing file is skipped,
 #                 and what the app writes there would be lost.
-#   9. A systemd scope: optional CPU/memory limits, and a control group for every
+#   9. handoff:   an app that already runs as its own user takes links without
+#                 any of this (separate-user.nix).
+#  10. A systemd scope: optional CPU/memory limits, and a control group for every
 #      start of the app, by which src/recorder/ knows what it uses.
 #
 # Both helpers report readiness by writing one byte to a pipe this shell
@@ -32,6 +34,7 @@
 , scratchBase ? null # where another user can reach the sockets; null: the runtime directory
 , resourceLimits ? null
 , recordAs ? null # the app's id, when its use is recorded
+, handoff ? null # a command that succeeds when the running app took the arguments
 , homeFiles ? [ ] # $HOME-relative files that must exist before they are bound
 }:
 
@@ -64,7 +67,11 @@ pkgs.writeShellScript "${name}-sandbox-launcher" ''
     echo "${name}: $*" >&2
     exit 1
   }
+  ${lib.optionalString (handoff != null) ''
 
+  # Whatever is refused here is refused again below, with the reason.
+  if ${handoff} "$@"; then exit 0; fi
+  ''}
   [ -n "''${HOME:-}" ] || die "HOME is not set"
   export XDG_RUNTIME_DIR="''${XDG_RUNTIME_DIR:-/run/user/$UID}"
   [ -d "$XDG_RUNTIME_DIR" ] || die "no session runtime directory at $XDG_RUNTIME_DIR"

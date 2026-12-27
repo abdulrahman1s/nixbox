@@ -56,7 +56,8 @@
 #   separateUser     - { shared; allowedArgs; ... }: run the app as its own
 #                      system user, out of reach of the desktop user's other
 #                      programs. nix/sandbox.nix adds its `module`. Arguments and
-#                      guarantees: separate-user.nix.
+#                      guarantees: separate-user.nix, also for `handoff`, which
+#                      opens links in a running Chromium app much faster.
 #   resourceLimits   - { cpu = "200%"; mem = "4G"; } through a systemd scope.
 #   extraBinNames    - additional names for the launcher.
 #   exportDesktopFiles, desktopFile, displayName, icon, wmClass
@@ -249,6 +250,7 @@ let
         inherit (selected.launcher) wayland x11 portals systemBusTalk;
         target = if separateUser == null then nixpakLauncher else separate.client;
         sessionBusArgs = if separateUser == null then null else sandbox.config.dbus.args;
+        handoff = if separateUser == null then null else separate.handoff;
         scratchBase = if separateUser == null then null else "${separate.runDir}/session";
       };
 

@@ -33,6 +33,14 @@
 #     `state` is an earlier data directory of the same app, under another
 #     system user; it is copied and left in place.
 #
+#   - `handoff` is for apps made of Chromium, where a second start only passes its
+#     arguments to the first and ends. A small service (src/handoff/) passes them
+#     on at once instead of building a sandbox for that. It runs as the app's
+#     user, takes links and `allowedArgs` but no files, and reaches nothing but
+#     sockets. Whatever it does not take is started the usual way.
+#     `profile`: the profile; `inside`: the TMPDIR of the app, as the app sees it;
+#     `outside`: the folder that is bound there. $HOME-relative, except `inside`.
+#
 # Not protected against: a program of the desktop user that watches the
 # screen or sends input to the app's window.
 { pkgs }:
@@ -47,6 +55,7 @@
 , extraGroups ? [ ]
 , adopt ? null # { move; copy; lock; running; state; }
 , allowedArgs ? [ ] # regular expressions, matched against a whole argument
+, handoff ? null # { profile; inside; outside; }
 , nixpakLauncher
 }:
 
@@ -73,6 +82,17 @@ let
   settings = pkgs.writeText "${user}-settings.json" (builtins.toJSON {
     inherit name home runDir allowedArgs nixpakLauncher;
     shared = sharedRw ++ sharedRo;
+  });
+
+  handoffProgram = lib.getExe (pkgs.callPackage ../handoff.nix { });
+  handoffSocket = "${runDir}/handoff.sock";
+  handoffSettings = pkgs.writeText "${user}-handoff.json" (builtins.toJSON {
+    inherit allowedArgs;
+    singleton = {
+      inherit (handoff) inside;
+      profile = state + handoff.profile;
+      outside = state + handoff.outside;
+    };
   });
 
   # Data already there, such as a trial profile, is kept beside the new copy.
@@ -205,6 +225,7 @@ let
 in
 {
   inherit runDir;
+  handoff = if handoff == null then null else "${handoffProgram} ask ${handoffSocket}";
 
   # The app sees the desktop user's IDs.
   bubblewrap = pkgs.writeShellScriptBin "bwrap" ''
@@ -238,6 +259,58 @@ in
         # Session sockets: made by the desktop user, reached by the app's group.
         "${runDir}/session".d = { mode = "2750"; user = hostUser; group = user; };
       };
+
+    systemd.sockets."nixbox-handoff-${name}" = lib.mkIf (handoff != null) {
+      description = "Hand links to the running ${name}";
+      wantedBy = [ "sockets.target" ];
+      after = [ "systemd-tmpfiles-setup.service" ];
+      listenStreams = [ handoffSocket ];
+      socketConfig = {
+        SocketUser = hostUser;
+        SocketMode = "0600";
+      };
+    };
+
+    # It stays, so that only the first link waits for its start.
+    systemd.services."nixbox-handoff-${name}" = lib.mkIf (handoff != null) {
+      description = "Hand links to the running ${name}";
+      serviceConfig = {
+        ExecStart = "${handoffProgram} serve ${handoffSettings}";
+        StandardInput = "socket";
+        StandardOutput = "journal";
+        StandardError = "journal";
+        User = user;
+        Group = user;
+        UMask = "0077";
+        MemoryMax = "64M";
+        TasksMax = 32;
+        # It connects to the app's socket, and does nothing else.
+        CapabilityBoundingSet = "";
+        DevicePolicy = "closed";
+        LockPersonality = true;
+        MemoryDenyWriteExecute = true;
+        NoNewPrivileges = true;
+        PrivateDevices = true;
+        PrivateNetwork = true;
+        PrivateTmp = true;
+        ProcSubset = "pid";
+        ProtectClock = true;
+        ProtectControlGroups = true;
+        ProtectHome = true;
+        ProtectHostname = true;
+        ProtectKernelLogs = true;
+        ProtectKernelModules = true;
+        ProtectKernelTunables = true;
+        ProtectProc = "invisible";
+        ProtectSystem = "strict";
+        RestrictAddressFamilies = [ "AF_UNIX" ];
+        RestrictNamespaces = true;
+        RestrictRealtime = true;
+        RestrictSUIDSGID = true;
+        SystemCallArchitectures = "native";
+        SystemCallFilter = [ "@system-service" "~@privileged @resources" ];
+      };
+    };
 
     systemd.sockets.${user} = {
       description = "Start ${name} as its own user";

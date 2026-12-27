@@ -1,5 +1,5 @@
-# What nix/package.nix and nix/pin.nix build: the same crate, with and without
-# the program itself.
+# What nix/package.nix, nix/pin.nix and nix/handoff.nix build: the same crate, with
+# and without the program itself.
 { lib }:
 
 {

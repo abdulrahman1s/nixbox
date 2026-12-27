@@ -7,6 +7,7 @@
 
 pub mod commands;
 mod config;
+pub mod handoff;
 mod nix;
 mod sources;
 mod structures;
