@@ -76,6 +76,11 @@ let
     ctl.!default { type pulse }
   '';
 
+  # libudev reports no device that is plugged in later unless this exists: it takes udev for not
+  # running. An empty file is enough, so udev's own socket stays outside. `usb` binds all of /run/udev.
+  hotplug = [ "/run/udev/data" ]
+    ++ lib.optional (!has "usb") [ "${pkgs.emptyFile}" "/run/udev/control" ];
+
   table = {
     # -- Sandbox capabilities --
     network = {
@@ -159,7 +164,7 @@ let
       # udev creates nodes here only for ID_INPUT_JOYSTICK devices.
       # Exposing /dev/input or uinput also permits keylogging/injection.
       bubblewrap.bind.dev = [ [ "/dev/sandbox-input" "/dev/input" ] ];
-      bubblewrap.bind.ro = [ "/run/udev/data" ];
+      bubblewrap.bind.ro = hotplug;
     };
 
     gpu = {
@@ -393,8 +398,7 @@ let
           # without it, udev_enumerate_* returns nothing and most
           # FIDO libraries silently fail to find the key.
           "/sys/devices"
-          "/run/udev/data"
-        ];
+        ] ++ hotplug;
         rw = [
           "/run/pcscd"
         ];

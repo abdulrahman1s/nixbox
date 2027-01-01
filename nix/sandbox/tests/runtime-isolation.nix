@@ -78,6 +78,11 @@ let
         bluez = subprocess.run(command + ['call', 'org.bluez', '/', 'org.freedesktop.DBus.Peer', 'Ping'], capture_output=True)
         assert bluez.returncode == 0, 'BlueZ is unavailable through its proxy'
     else:
+        # A game has to notice a controller that is connected while it runs.
+        monitor = subprocess.run(['${pkgs.coreutils}/bin/timeout', '1', '${pkgs.systemd}/bin/udevadm', 'monitor', '--udev'],
+            env={**os.environ, 'SYSTEMD_LOG_LEVEL': 'debug'}, capture_output=True, text=True)
+        assert 'UDEV - the event' in monitor.stdout, f'udevadm monitor failed: {monitor.stderr}'
+        assert 'not to be active' not in monitor.stderr, 'Devices plugged in later are not reported'
         assert not Path('/run/dbus/system_bus_socket').exists(), 'Raw system bus exposed'
 
         # The compositor must treat this client as sandboxed.
