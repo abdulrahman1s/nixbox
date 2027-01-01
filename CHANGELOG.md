@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.5.1](https://github.com/abdulrahman1s/nixbox/compare/v0.5.0...v0.5.1) (2027-01-01)
+
+### Bug Fixes
+
+* **sandbox:** notice controllers and security keys that are plugged in later ([f29ec24](https://github.com/abdulrahman1s/nixbox/commit/f29ec24d9f50f66985501e8188778aa197a6e680))
+
 # [0.5.0](https://github.com/abdulrahman1s/nixbox/compare/v0.4.0...v0.5.0) (2027-01-01)
 
 ### Features
