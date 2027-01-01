@@ -26,7 +26,6 @@ pub struct AccessRows {
 /// A permission can allow more than what the recorder sees.
 fn describe_use(permission: &str, when: f64) -> String {
     let what = match permission {
-        "audio" => "Microphone last used",
         "portals" => "Screen last shared",
         _ => "Last used",
     };

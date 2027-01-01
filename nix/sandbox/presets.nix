@@ -22,8 +22,11 @@
 #                   input and windows; there is one X server for all of them.
 #   gpu           - GPU device nodes + driver paths, and read-only /sys/devices
 #                   (the whole device tree: hardware inventory, serials).
-#   audio         - PipeWire/Pulse sockets + raw ALSA. Includes the microphone
-#                   and other applications' audio.
+#   audio         - Playing sound, through a filtered Pulse socket: no recording,
+#                   and nothing of what other applications play (sound.rs).
+#   microphone    - The Pulse and PipeWire sockets themselves + raw ALSA and MIDI:
+#                   recording, also of what other applications play, and every
+#                   setting of the sound server. Includes `audio`.
 #   controller    - Game controllers only (/dev/sandbox-input, see
 #                   devices.nix).
 #   usb           - Raw USB device access and enumeration.
@@ -59,6 +62,19 @@ let
 
   has = preset: builtins.elem preset presets;
   presetEnv = lib.mapAttrs (_: lib.mkDefault);
+
+  # libpulse rejects an empty PULSE_SERVER instead of discovering the default.
+  # Point clients at the socket mounted by the preset.
+  pulseServer = sloth: presetEnv {
+    PULSE_SERVER = sloth.concat [ "unix:" sloth.runtimeDir "/pulse/native" ];
+  };
+
+  alsaThroughPulse = pkgs.writeText "asound.conf" ''
+    pcm_type.pulse.lib "${pkgs.alsa-plugins}/lib/alsa-lib/libasound_module_pcm_pulse.so"
+    ctl_type.pulse.lib "${pkgs.alsa-plugins}/lib/alsa-lib/libasound_module_ctl_pulse.so"
+    pcm.!default { type pulse }
+    ctl.!default { type pulse }
+  '';
 
   table = {
     # -- Sandbox capabilities --
@@ -186,13 +202,22 @@ let
 
     audio =
       { sloth, ... }:
+      lib.mkIf (!has "microphone") {
+        bubblewrap.env = pulseServer sloth;
+        bubblewrap.bind.rw = [
+          # The session launcher creates this socket per launch.
+          [ (sloth.env "SANDBOX_SOUND_SOCKET") (sloth.concat' sloth.runtimeDir "/pulse/native") ]
+        ];
+        # ALSA has no playback-only device: the one that sets the volume also
+        # opens the microphone's. Programs that know only ALSA get Pulse.
+        bubblewrap.bind.ro = [ [ "${alsaThroughPulse}" "/etc/asound.conf" ] ];
+      };
+
+    microphone =
+      { sloth, ... }:
       {
         bubblewrap.sockets.pulse = true;
-        # libpulse rejects an empty PULSE_SERVER instead of discovering
-        # the default. Point clients at the socket mounted by this preset.
-        bubblewrap.env = presetEnv {
-          PULSE_SERVER = sloth.concat [ "unix:" sloth.runtimeDir "/pulse/native" ];
-        };
+        bubblewrap.env = pulseServer sloth;
         bubblewrap.bind.rw = [
           (sloth.concat' sloth.runtimeDir "/pipewire-0")
         ];
@@ -322,8 +347,8 @@ let
     };
 
     # BlueZ D-Bus surface. Pair with the `audio` preset for A2DP
-    # playback — PipeWire bridges Bluetooth audio over the standard
-    # pipewire-0 socket, so no extra device binds are needed.
+    # playback — PipeWire bridges Bluetooth audio, so no extra device binds
+    # are needed.
     bluetooth =
       { sloth, ... }:
       {
@@ -391,6 +416,7 @@ else {
   launcher = {
     wayland = has "wayland";
     x11 = has "x11";
+    sound = has "audio" && !has "microphone";
     portals = has "portals";
     systemBusTalk = lib.optionals (has "bluetooth") [ "org.bluez" ];
   };

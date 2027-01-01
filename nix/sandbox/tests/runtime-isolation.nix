@@ -100,6 +100,13 @@ let
         pulse = subprocess.run(['${pkgs.pulseaudio}/bin/pactl', 'info'],
             capture_output=True, text=True, timeout=10)
         assert pulse.returncode == 0, 'PulseAudio connection failed: ' + pulse.stderr
+        sources = subprocess.run(['${pkgs.pulseaudio}/bin/pactl', 'list', 'short', 'sources'],
+            capture_output=True, text=True, timeout=10)
+        assert sources.returncode == 0 and not sources.stdout, 'Microphones are exposed without the preset'
+        recording = subprocess.run(['${pkgs.pulseaudio}/bin/parec', '--raw'],
+            capture_output=True, text=True, timeout=10)
+        assert 'Access denied' in recording.stderr, 'Recording is allowed: ' + recording.stderr
+        assert not (runtime / 'pipewire-0').exists() and not Path('/dev/snd').exists(), 'Raw sound devices are exposed'
         command = ['${pkgs.systemd}/bin/busctl', '--address=unix:path=' + str(proxy)]
         portal = subprocess.run(command + ['get-property', 'org.freedesktop.portal.Desktop',
             '/org/freedesktop/portal/desktop', 'org.freedesktop.portal.Settings', 'version'], capture_output=True)
@@ -233,6 +240,9 @@ pkgs.runCommand "sandbox-runtime-isolation-test" { nativeBuildInputs = [ pkgs.py
   assert '/dev/uinput' not in args, 'Input injection device is mounted'
   assert args.count('/dev/input') == 1, 'Host input tree is mounted as a source'
   assert '/dev/sandbox-input' in args, 'Controller-only device tree is missing'
+  assert host_env('SANDBOX_SOUND_SOCKET') in args, 'Filtered sound socket is missing'
+  assert '/dev/snd' not in args and '/pipewire-0' not in json.dumps(args), 'The microphone is reachable'
+  assert json.dumps(args).count('/pulse/native') == 2, 'The unfiltered sound socket is mounted'
   assert '--clearenv' in args, 'Applications inherit the host environment'
   assert '--talk=org.freedesktop.portal.Desktop' in proxy_args
   assert '--talk=org.freedesktop.portal.Documents' in proxy_args

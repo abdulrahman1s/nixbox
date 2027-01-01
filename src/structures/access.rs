@@ -16,7 +16,7 @@ const fn new(kind: &'static str, title: &'static str, permission: &'static str) 
 
 pub const ACCESS_KINDS: [AccessKind; 7] = [
     new("camera", "Camera", "webcam"),
-    new("microphone", "Microphone", "audio"),
+    new("microphone", "Microphone", "microphone"),
     new("screen", "Screen sharing", "portals"),
     new("usb", "USB devices", "usb"),
     new("u2f", "Security keys", "u2f"),

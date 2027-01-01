@@ -36,6 +36,8 @@ let
     display.connect(os.environ["XDG_RUNTIME_DIR"] + "/" + os.environ["WAYLAND_DISPLAY"])
     pulse = subprocess.run(["${pkgs.pulseaudio}/bin/pactl", "info"], capture_output=True, text=True, timeout=10)
     report["pulse"] = pulse.stdout + pulse.stderr
+    recording = subprocess.run(["${pkgs.pulseaudio}/bin/parec", "--raw"], capture_output=True, text=True, timeout=10)
+    report["recording"] = recording.stderr
 
     bus = open_dbus_connection("SESSION", enable_fds=True)
     def call(name, path, interface, method, signature="", body=()):
@@ -264,6 +266,7 @@ pkgs.testers.runNixOSTest {
 
     with subtest("desktop integration works, filtered"):
         assert "Server Name" in report["pulse"], report["pulse"]
+        assert "Access denied" in report["recording"], report["recording"]
         assert report["settings"][0] == "method_return", report["settings"]
         assert report["show"][0] == "method_return", report["show"]
         machine.succeed("grep -q file:///home/alice/Downloads/saved.txt /tmp/shown")

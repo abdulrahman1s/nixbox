@@ -7,7 +7,7 @@
 #
 #   [path-binding.nix]  resolve argv to the host paths to bind (pathBinding)
 #   launcher.nix        host side: session checks, restricted Wayland socket,
-#                       system-bus proxy, document portal, resource limits
+#                       sound filter, system-bus proxy, document portal, resource limits
 #   nixpak's launcher   session-bus proxy, bubblewrap
 #   entry shim          inside: drops variables that arrived empty, runs the app
 #
@@ -83,8 +83,8 @@
 #     Proton's containers from creating their namespaces.
 #   - `network` (pasta) still reaches the host's ports that are bound to
 #     all interfaces, through its LAN address; `host-network` is the host's
-#     namespace. See presets.nix for those and for what x11, audio, gpu and
-#     secrets include.
+#     namespace. See presets.nix for those and for what x11, microphone,
+#     gpu and secrets include.
 # ============================================================================
 { pkgs, nixpak, hostUser ? null }:
 
@@ -107,10 +107,11 @@ let
 
   sandboxedXdgUtils = pkgs.callPackage ./xdg-utils.nix { };
   waylandContext = pkgs.callPackage ./wayland-context.nix { };
+  sandboxSound = pkgs.callPackage ./sound.nix { };
 
   base = import ./base.nix { inherit pkgs sandboxedXdgUtils; };
   selectPresets = import ./presets.nix { inherit pkgs; };
-  mkLauncher = import ./launcher.nix { inherit pkgs waylandContext; };
+  mkLauncher = import ./launcher.nix { inherit pkgs waylandContext sandboxSound; };
   mkSeparateUser = import ./separate-user.nix { inherit pkgs; };
   pathBindingLib = import ./path-binding.nix { inherit pkgs; };
   inherit (pathBindingLib) maxPathSlots mkPathBindingLauncher unusedSlotPath;
@@ -261,7 +262,7 @@ let
         # An app with its own user has a service for every start.
         recordAs = if separateUser == null then recordAs else null;
         homeFiles = persistFiles persist;
-        inherit (selected.launcher) wayland x11 portals systemBusTalk;
+        inherit (selected.launcher) wayland x11 sound portals systemBusTalk;
         target = if separateUser == null then nixpakLauncher else separate.client;
         sessionBusArgs = if separateUser == null then null else sandbox.config.dbus.args;
         handoff = if separateUser == null then null else separate.handoff;

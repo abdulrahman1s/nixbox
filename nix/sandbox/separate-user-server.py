@@ -80,6 +80,7 @@ def main():
     }
 
     for variable, file in (("SANDBOX_WAYLAND_SOCKET", "wayland"),
+                           ("SANDBOX_SOUND_SOCKET", "sound"),
                            ("SANDBOX_SESSION_BUS_SOCKET", "session-bus"),
                            ("SANDBOX_SYSTEM_BUS_SOCKET", "system-bus")):
         path = Path(settings["runDir"], "session", session, file)

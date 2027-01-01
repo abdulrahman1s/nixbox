@@ -7,6 +7,7 @@
 #   3. x11:       the socket of the current X display.
 #   4. wayland:   a restricted compositor socket (wayland-context.c).
 #   5. bluetooth: a filtering proxy in front of the system bus.
+#      audio:     one in front of the sound server (sound.rs), without microphone.
 #   6. portals:   the document portal, started (or repaired) before its mount is bound.
 #   7. sessionBusArgs: a filtering session-bus proxy, only for an app that runs
 #                 as its own user (separate-user.nix); nixpak starts the usual one.
@@ -18,17 +19,18 @@
 #  11. A systemd scope: optional CPU/memory limits, and a control group for every
 #      start of the app, by which src/recorder/ knows what it uses.
 #
-# Both helpers report readiness by writing one byte to a pipe this shell
+# The helpers report readiness by writing one byte to a pipe this shell
 # reads, and exit when that pipe closes — so they never outlive the
 # launcher, however it dies. A launcher with helpers stays around to remove
 # their sockets; one without simply execs.
-{ pkgs, waylandContext }:
+{ pkgs, waylandContext, sandboxSound }:
 
 { name
 , appId
 , target # nixpak's launcher script
 , wayland ? false
 , x11 ? false
+, sound ? false
 , portals ? false
 , systemBusTalk ? [ ]
 , sessionBusArgs ? null
@@ -45,7 +47,7 @@ let
 
   systemBus = systemBusTalk != [ ];
   sessionBus = sessionBusArgs != null;
-  supervised = wayland || systemBus || sessionBus;
+  supervised = wayland || sound || systemBus || sessionBus;
 
   scoped = resourceLimits != null || recordAs != null;
   scope = lib.concatStringsSep " " ([
@@ -58,7 +60,7 @@ let
   # The app must not inherit the readiness pipes: holding one open would
   # keep a helper alive after the launcher is gone.
   closeHelperPipes = lib.concatStringsSep " " (
-    lib.optional wayland "{wayland_ready}<&-" ++ lib.optional systemBus "{bus_ready}<&-"
+    lib.optional wayland "{wayland_ready}<&-" ++ lib.optional sound "{sound_ready}<&-" ++ lib.optional systemBus "{bus_ready}<&-"
     ++ lib.optional sessionBus "{session_bus_ready}<&-"
   );
 in
@@ -218,6 +220,15 @@ pkgs.writeShellScript "${name}-sandbox-launcher" ''
   [ ! -L "$scratch/wayland" ] || die "this desktop has no Wayland socket for an app that runs as its own user"
   export SANDBOX_WAYLAND_SOCKET="$scratch/wayland"
   ''}
+  ''}
+  ${lib.optionalString sound ''
+
+  exec {sound_ready}< <(
+    exec ${sandboxSound}/bin/sandbox-sound \
+      "$scratch/sound" "$XDG_RUNTIME_DIR/pulse/native" 3 3>&1 >&2
+  )
+  wait_ready "$sound_ready" "the sound filter did not become ready"
+  export SANDBOX_SOUND_SOCKET="$scratch/sound"
   ''}
   ${lib.optionalString systemBus ''
 

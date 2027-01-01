@@ -4,7 +4,7 @@ use crate::config::settings::SETTINGS;
 use crate::utils::{capitalize, json as js};
 
 /// What an assistant can ask for, and what it is told about it.
-pub const PRESETS: [(&str, &str); 13] = [
+pub const PRESETS: [(&str, &str); 14] = [
     (
         "wayland",
         "a window on Wayland, with the desktop's theme and fonts",
@@ -17,7 +17,11 @@ pub const PRESETS: [(&str, &str); 13] = [
         "gpu",
         "graphics acceleration; nearly every windowed app needs it",
     ),
-    ("audio", "sound and the microphone"),
+    ("audio", "playing sound"),
+    (
+        "microphone",
+        "the microphone, and recording what other apps play; only for calls and recording",
+    ),
     ("network", "the internet"),
     (
         "portals",
@@ -39,12 +43,19 @@ pub const FOLDERS: [&str; 5] = ["Downloads", "Documents", "Pictures", "Videos", 
 
 /// Left out of the trial before the user has agreed to anything; the same list
 /// is in nix/added-apps.nix.
-pub const LEFT_OUT_OF_TRIAL: [&str; 5] = ["audio", "webcam", "usb", "bluetooth", "controller"];
+pub const LEFT_OUT_OF_TRIAL: [&str; 6] = [
+    "audio",
+    "microphone",
+    "webcam",
+    "usb",
+    "bluetooth",
+    "controller",
+];
 
 /// How a proposal names them. The others are not worth a word.
 const ACCESS: [(&str, &str); 7] = [
     ("network", "internet"),
-    ("audio", "sound and microphone"),
+    ("microphone", "microphone"),
     ("webcam", "camera"),
     ("controller", "game controllers"),
     ("bluetooth", "Bluetooth"),
@@ -54,14 +65,15 @@ const ACCESS: [(&str, &str); 7] = [
 
 /// Title and icon in the window. The icons are Adwaita's under names of their
 /// own, installed by nix/package.nix: many themes lack some.
-const SHOWN: [(&str, &str, &str); 13] = [
+const SHOWN: [(&str, &str, &str); 14] = [
     ("network", "Internet", "nixbox-network-wireless-symbolic"),
     ("webcam", "Camera", "nixbox-camera-web-symbolic"),
     (
-        "audio",
-        "Sound and microphone",
+        "microphone",
+        "Microphone",
         "nixbox-audio-input-microphone-symbolic",
     ),
+    ("audio", "Sound", "nixbox-audio-speakers-symbolic"),
     (
         "portals",
         "File chooser and links",
@@ -99,11 +111,12 @@ const SHOWN: [(&str, &str, &str); 13] = [
 ];
 
 /// The ones that matter to privacy, the most important first.
-const PRIVATE: [&str; 5] = ["webcam", "audio", "network", "usb", "bluetooth"];
+const PRIVATE: [&str; 5] = ["webcam", "microphone", "network", "usb", "bluetooth"];
 
-const HARMLESS: [&str; 7] = [
+const HARMLESS: [&str; 8] = [
     "wayland",
     "gpu",
+    "audio",
     "portals",
     "notifications",
     "systray",
@@ -363,7 +376,7 @@ mod tests {
             names[..8],
             [
                 "webcam",
-                "audio",
+                "microphone",
                 "network",
                 "usb",
                 "bluetooth",

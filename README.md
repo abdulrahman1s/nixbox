@@ -184,7 +184,7 @@ programs.nixbox.addedApps.sandbox =
 
 | Argument | |
 | --- | --- |
-| `presets` | What it may use: `wayland`, `x11`, `gpu`, `audio`, `network`, `portals`, `notifications`, `systray`, `mpris`, `webcam`, `controller`, `bluetooth`, `usb`, and those of `addedApps.permissions` |
+| `presets` | What it may use: `wayland`, `x11`, `gpu`, `audio` (playing only), `microphone`, `network`, `portals`, `notifications`, `systray`, `mpris`, `webcam`, `controller`, `bluetooth`, `usb`, and those of `addedApps.permissions` |
 | `folders` | Your folders it may use, such as `Downloads` |
 | `configDir` | Its folder in `~/.config`, or `null` |
 | `dataDirs` | Its other folders, relative to the home folder |

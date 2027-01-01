@@ -126,7 +126,7 @@ let
         export PATH=${lib.makeBinPath [ pkgs.sway pkgs.bash pkgs.dbus pkgs.systemd pkgs.coreutils ]}:/run/wrappers/bin
         export TRY_DATA_DIRS=${pkgs.xdg-desktop-portal}/share
         exec ${cfg.package}/libexec/nixbox-try \
-          ${sandboxed (lib.subtractLists [ "audio" "webcam" "usb" "bluetooth" "controller" ] app.presets)}/bin/${id}
+          ${sandboxed (lib.subtractLists [ "audio" "microphone" "webcam" "usb" "bluetooth" "controller" ] app.presets)}/bin/${id}
       '';
 
       # Whether the installed program starts. No network, home or display of

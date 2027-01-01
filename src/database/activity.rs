@@ -426,7 +426,7 @@ mod tests {
         base.delete_older_than(90, now).unwrap();
         assert_eq!(
             history.fetch_last_used("a").unwrap(),
-            HashMap::from([("audio", now - 60.0)])
+            HashMap::from([("microphone", now - 60.0)])
         );
         assert_eq!(history.fetch_accesses(None, 0.0, 10).unwrap().len(), 1);
         assert_eq!(
