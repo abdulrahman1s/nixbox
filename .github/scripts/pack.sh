@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# pack.sh <folder>: put what is built into <folder>/nixbox-x86_64-linux.tar.zst.
+# pack.sh <folder>: put what is built into <folder>/nixbox-<system>.tar.zst, for
+# the system this runs on.
 #
 # The programs need libraries of the Nix store, so a bare program would not run.
 # The file is a binary cache with the packages of this repository; everything
@@ -11,7 +12,8 @@ mkdir -p "$1"
 target=$(realpath "$1")
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-cache=$work/nixbox-x86_64-linux
+name=nixbox-$(uname -m)-linux
+cache=$work/$name
 
 nix build .#default .#pin --print-build-logs --no-update-lock-file --out-link "$work/result"
 nix copy --to "file://$cache?compression=zstd" "$work"/result*
@@ -28,4 +30,4 @@ done
     echo "  sudo nix-store --realise $(readlink "$package") --option extra-substituters \"file://\$PWD?trusted=true\""
   done
 } > "$cache/README.txt"
-tar --zstd --sort=name --owner=0 --group=0 -cf "$target/nixbox-x86_64-linux.tar.zst" -C "$work" nixbox-x86_64-linux
+tar --zstd --sort=name --owner=0 --group=0 -cf "$target/$name.tar.zst" -C "$work" "$name"

@@ -1,11 +1,12 @@
 use std::process::Command;
 
 use fancy_regex::Regex;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
-use super::{Source, newest_or, pinned};
+use super::{Source, newest_or};
 use crate::nix::prefetch_hash;
 use crate::structures::{App, Download, Notes, Release};
+use crate::utils::platform::{SYSTEM, X86_64};
 use crate::utils::{
     Error, Result, captures, fill_template, first_chars, group, http, json as js, process,
     sri_from_hex, versions_between,
@@ -21,40 +22,49 @@ impl Source for Github {
 
     fn resolve(&self, app: &App, version: &str) -> Result<Release> {
         let tag = fill_template(&app.tag, version);
-        let name = fill_template(&app.asset, version);
         let release = http::get_json(&format!(
             "https://api.github.com/repos/{}/releases/tags/{tag}",
             app.repo
         ))?;
         let assets = release["assets"].as_array();
-        let Some(asset) = assets
-            .into_iter()
-            .flatten()
-            .find(|asset| js::text(asset, "name") == name)
-        else {
-            return Err(Error::new(format!("release {version} has no {name} yet")));
-        };
-
-        let url = self.url(app, version)?;
-        let hash = match js::text(asset, "digest").strip_prefix("sha256:") {
-            Some(digest) => sri_from_hex(digest)?,
-            None => prefetch_hash(&url, false)?,
-        };
-        let size = asset["size"].as_u64();
-        Ok(pinned(
-            version,
-            pin_extra_files(app, &tag)?,
-            Download { url, hash, size },
-        ))
+        let mut pin = Map::from_iter([("version".into(), json!(version))]);
+        let (mut hashes, mut downloads) = (Map::new(), Vec::new());
+        // The versions file can be shared with computers of another kind.
+        for (system, name) in app.files(version) {
+            let Some(asset) = assets
+                .into_iter()
+                .flatten()
+                .find(|asset| js::text(asset, "name") == name)
+            else {
+                return Err(Error::new(format!("release {version} has no {name} yet")));
+            };
+            let url = file_url(app, version, &name);
+            let hash = match js::text(asset, "digest").strip_prefix("sha256:") {
+                Some(digest) => sri_from_hex(digest)?,
+                None => prefetch_hash(&url, false)?,
+            };
+            if system == X86_64 {
+                pin.insert("hash".into(), json!(hash));
+            } else {
+                hashes.insert(system.into(), json!(hash));
+            }
+            if system == SYSTEM {
+                let size = asset["size"].as_u64();
+                downloads.push(Download { url, hash, size });
+            }
+        }
+        if !hashes.is_empty() {
+            pin.insert("hashes".into(), Value::Object(hashes));
+        }
+        pin.extend(pin_extra_files(app, &tag)?);
+        Ok(Release {
+            pin: Value::Object(pin),
+            downloads,
+        })
     }
 
     fn url(&self, app: &App, version: &str) -> Result<String> {
-        Ok(format!(
-            "https://github.com/{}/releases/download/{}/{}",
-            app.repo,
-            fill_template(&app.tag, version),
-            fill_template(&app.asset, version)
-        ))
+        Ok(file_url(app, version, &app.own_file(version)?))
     }
 
     fn notes_url(&self, app: &App, version: &str) -> String {
@@ -68,6 +78,14 @@ impl Source for Github {
     fn fetch_notes(&self, app: &App, version: &str) -> Result<Option<Notes>> {
         fetch_release_notes(app, version)
     }
+}
+
+fn file_url(app: &App, version: &str, file: &str) -> String {
+    format!(
+        "https://github.com/{}/releases/download/{}/{file}",
+        app.repo,
+        fill_template(&app.tag, version)
+    )
 }
 
 /// The version of the newest release, for every source that uses GitHub.

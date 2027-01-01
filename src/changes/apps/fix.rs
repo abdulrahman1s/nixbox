@@ -14,6 +14,7 @@ use crate::changes::updater::Updater;
 use crate::structures::{
     AppSettings, AssistantChoice, ChangeResult, Confirm, Event, Grants, PackageAnswer,
 };
+use crate::utils::platform::{SYSTEM, X86_64};
 use crate::utils::{Error, Result, capitalize, first_chars, json as js, last_chars, read_file};
 
 pub struct Fixer {
@@ -51,7 +52,12 @@ impl Fixer {
 /// What is known about the release of an app that is already here.
 fn find_facts(info: &Value, version: &str) -> FoundRelease {
     let repo = js::text(info, "repo");
-    let asset = Some(js::text(info, "asset")).filter(|asset| !asset.is_empty());
+    let asset = if SYSTEM == X86_64 {
+        js::text(info, "asset")
+    } else {
+        js::text(&info["assets"], SYSTEM)
+    };
+    let asset = Some(asset).filter(|asset| !asset.is_empty());
     let about = fetch_about(repo).unwrap_or_default();
     FoundRelease {
         repo: repo.into(),

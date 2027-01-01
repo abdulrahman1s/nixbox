@@ -4,8 +4,8 @@
 let
   evaluate = evaluateWith [ ];
   evaluateWith = modules: settings: nixpkgs.lib.nixosSystem {
-    inherit (pkgs.stdenv.hostPlatform) system;
     modules = [
+      { nixpkgs.hostPlatform = lib.mkDefault pkgs.stdenv.hostPlatform.system; }
       self.nixosModules.default
       {
         boot.isContainer = true;
@@ -16,6 +16,11 @@ let
     ] ++ modules;
   };
   configure = settings: (evaluate settings).config;
+  on = platform: (evaluateWith [ { nixpkgs.hostPlatform = lib.mkForce platform; } ] { addedApps.sandbox = { package, ... }: package; }).config;
+  arm = on "aarch64-linux";
+  intel = on "x86_64-linux";
+  # No example app has a release for it.
+  other = on "riscv64-linux";
   claude = { type = "claude-code"; id = "claude"; name = "Claude Code"; category = "AI"; package = "claude-code"; repo = "anthropics/claude-code"; };
 
   system = evaluate {
@@ -56,8 +61,17 @@ assert builtins.filter (lib.hasPrefix "hello-") (map lib.getName config.environm
 assert system.pkgs.addedApps.hello-nixpkgs.outPath == system.pkgs.hello.outPath;
 assert lib.elem "hello" (map lib.getName config.environment.systemPackages);
 assert apps.hello-changed.version == system.pkgs.hello.version;
-assert apps.hello-service.src.url == "https://downloads.claude.ai/claude-code-releases/1.0/linux-x64/claude.zst";
-assert apps.hello-tool.src.url == "https://github.com/example/hello-tool/releases/download/v1.0/hello-tool.tar.gz";
+assert apps.hello-service.src.url == "https://downloads.claude.ai/claude-code-releases/1.0/${if pkgs.stdenv.hostPlatform.isAarch64 then "linux-arm64" else "linux-x64"}/claude.zst";
+# Each system gets its own release file.
+assert intel.system.build.addedApps.hello-tool.src.url == "https://github.com/example/hello-tool/releases/download/v1.0/hello-tool.tar.gz";
+assert arm.system.build.addedApps.hello-service.src.url == "https://downloads.claude.ai/claude-code-releases/1.0/linux-arm64/claude.zst";
+assert arm.system.build.addedApps.hello-tool.install && arm.system.build.addedApps.hello-window.install;
+assert arm.system.build.addedApps.hello-tool.src.url == "https://github.com/example/hello-tool/releases/download/v1.0/hello-tool-arm64.tar.gz";
+assert intel.system.build.addedApps.hello-tool.install && intel.system.build.addedApps.hello-window.install;
+# An app is left out where it has no release.
+assert !other.system.build.addedApps.hello-tool.install && !other.system.build.addedApps.hello-window.install;
+# Or where this computer does not want it.
+assert !(configure { addedApps.exclude = [ "hello-tool" ]; }).system.build.addedApps.hello-tool.install;
 assert apps.hello-plain.src.url == "https://registry.npmjs.org/hello-plain/-/hello-plain-1.0.tgz";
 assert apps.hello-plain.package.picture.url == "https://raw.githubusercontent.com/example/hello-plain/v1.0/assets/hello.png";
 assert failures { apps = [ claude ]; user = "alice"; } == [ ];

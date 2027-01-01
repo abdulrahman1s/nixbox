@@ -5,6 +5,7 @@ use std::path::Path;
 
 use crate::config::registry;
 use crate::structures::{AppSettings, CATEGORIES, FOLDERS, Grants, PRESETS, PackageAnswer};
+use crate::utils::platform::SYSTEM;
 use crate::utils::{find, find_all, group, is_match, last_chars, process, regex};
 
 /// A problem of an answer, in words for the assistant.
@@ -201,6 +202,7 @@ pub fn fill_prompt(prompt: &str) -> String {
         .replace("{presets}", &presets.join("\n"))
         .replace("{folders}", &FOLDERS.join(", "))
         .replace("{categories}", &CATEGORIES.join(", "))
+        .replace("{system}", SYSTEM)
 }
 
 #[cfg(test)]
@@ -346,6 +348,7 @@ pub mod tests {
             let prompt = fill_prompt(prompt);
             assert!(prompt.contains("  webcam: the camera\n"));
             assert!(!prompt.contains("{presets}") && !prompt.contains("{folders}"));
+            assert!(!prompt.contains("{system}"));
         }
     }
 }

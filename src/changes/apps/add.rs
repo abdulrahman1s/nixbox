@@ -24,6 +24,7 @@ use crate::structures::{
     App, AssistantChoice, ChangeResult, Confirm, Event, HistoryEntry, HistoryKind, PackageAnswer,
     Proposal, diff_listings,
 };
+use crate::utils::platform::{SYSTEM, X86_64};
 use crate::utils::{Error, Result, first_chars, thousands};
 
 pub struct Adder {
@@ -43,7 +44,6 @@ fn draft(found: &FoundRelease, id: &str, sandbox: bool) -> Map<String, Value> {
         "icon": "",
         "repo": found.repo,
         "tag": found.tag,
-        "asset": found.asset,
         "pattern": found.pattern,
         "listTags": found.list_tags,
         "presets": [],
@@ -54,6 +54,12 @@ fn draft(found: &FoundRelease, id: &str, sandbox: bool) -> Map<String, Value> {
     let Value::Object(mut info) = info else {
         return Map::new();
     };
+    // Its package.nix is written for this computer and tried on it, so only for it.
+    if SYSTEM == X86_64 {
+        info.insert("asset".into(), json!(found.asset));
+    } else {
+        info.insert("assets".into(), json!({SYSTEM: found.asset}));
+    }
     if !sandbox {
         info.insert("sandbox".into(), json!(false));
     }

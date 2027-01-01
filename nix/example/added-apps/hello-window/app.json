@@ -1,5 +1,5 @@
 {
   "name": "Hello", "summary": "Says hello", "kind": "gui", "command": "hello", "icon": "",
-  "repo": "example/hello-window", "tag": "v{v}", "asset": "hello-window.tar.gz", "pattern": "\\d+", "listTags": false,
+  "repo": "example/hello-window", "tag": "v{v}", "asset": "hello-window.tar.gz", "assets": { "aarch64-linux": "hello-window-arm64.tar.gz" }, "pattern": "\\d+", "listTags": false,
   "presets": ["wayland", "audio"], "folders": [], "configDir": "hello-window", "dataDirs": [".local/share/hello-window"]
 }

@@ -343,7 +343,7 @@ mod tests {
                 "description": "Does {odd}  things", "homepage": ["https://a", "b"],
                 "license": {"free": false}, "mainProgram": "tl"}},
             "python3Packages.tool": {"version": "1", "meta": {}},
-            "kdePackages.kate": {"version": "2", "meta": {"platforms": ["x86_64-linux"]}},
+            "kdePackages.kate": {"version": "2", "meta": {"platforms": ["x86_64-linux", "aarch64-linux"]}},
             "mac": {"version": "1", "meta": {"platforms": ["aarch64-darwin"]}},
             "old": {"version": "1", "meta": {"insecure": true}}}});
         let text = list.to_string();

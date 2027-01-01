@@ -5,7 +5,8 @@ use serde_json::{Map, Value, json};
 use super::{Notes, Release};
 use crate::config::registry;
 use crate::sources::{self, Source};
-use crate::utils::{Error, Result, VERSION_PATTERN, json as js};
+use crate::utils::platform::{SYSTEM, X86_64};
+use crate::utils::{Error, Result, VERSION_PATTERN, fill_template, json as js};
 
 /// In the order in which the window lists them.
 pub const CATEGORIES: [&str; 9] = [
@@ -35,7 +36,7 @@ const COMMON_FIELDS: [&str; 11] = [
 ];
 
 /// What an app.json may say about its releases, as in the module's `apps`.
-const RELEASE_FIELDS: [&str; 12] = [
+const RELEASE_FIELDS: [&str; 13] = [
     "type",
     "attribute",
     "repo",
@@ -44,6 +45,7 @@ const RELEASE_FIELDS: [&str; 12] = [
     "page",
     "tag",
     "asset",
+    "assets",
     "pattern",
     "listTags",
     "allNotes",
@@ -86,9 +88,10 @@ impl SourceKind {
     fn fields(self) -> &'static [&'static str] {
         match self {
             Self::Nixpkgs => &["attribute"],
-            Self::Github | Self::ClaudeCode => {
-                &["repo", "asset", "tag", "listTags", "pattern", "allNotes"]
-            }
+            Self::Github => &[
+                "repo", "asset", "assets", "tag", "listTags", "pattern", "allNotes",
+            ],
+            Self::ClaudeCode => &["repo", "asset", "tag", "listTags", "pattern", "allNotes"],
             Self::Repository => &[
                 "repo", "asset", "tag", "listTags", "pattern", "allNotes", "follow",
             ],
@@ -150,8 +153,10 @@ pub struct App {
 
     pub kind: SourceKind,
     pub repo: String,
-    /// `{v}` is the version, here and in `tag`.
+    /// The file for x86_64-linux. `{v}` is the version, here and in `tag`.
     pub asset: String,
+    /// Those for other systems: system, file.
+    pub assets: Vec<(String, String)>,
     pub tag: String,
     /// Repositories that release several products need their tags listed.
     pub list_tags: bool,
@@ -209,7 +214,14 @@ impl App {
 
         let text = |name: &str| fields.get(name).and_then(Value::as_str).map(str::to_owned);
         let category = text("category").filter(|name| CATEGORIES.contains(&name.as_str()));
-        let extra_files = fields.get("extraFiles").and_then(Value::as_object);
+        let pairs = |name: &str| -> Vec<(String, String)> {
+            let pairs = fields.get(name).and_then(Value::as_object);
+            pairs
+                .into_iter()
+                .flatten()
+                .filter_map(|(name, value)| Some((name.clone(), value.as_str()?.to_owned())))
+                .collect()
+        };
 
         Ok(Self {
             id: id.into(),
@@ -226,11 +238,7 @@ impl App {
             aliases: js::texts(info, "aliases"),
             hidden: js::flag(info, "hidden", false),
             added: false,
-            extra_files: extra_files
-                .into_iter()
-                .flatten()
-                .filter_map(|(name, path)| Some((name.clone(), path.as_str()?.to_owned())))
-                .collect(),
+            extra_files: pairs("extraFiles"),
             indirect: false,
             kernel_module: false,
             gui: false,
@@ -240,6 +248,7 @@ impl App {
             kind,
             repo: text("repo").unwrap_or_default(),
             asset: text("asset").unwrap_or_default(),
+            assets: pairs("assets"),
             tag: text("tag").unwrap_or_else(|| "v{v}".into()),
             list_tags: js::flag(info, "listTags", false),
             pattern: text("pattern").unwrap_or_else(|| VERSION_PATTERN.into()),
@@ -302,6 +311,29 @@ impl App {
             .as_deref()
             .filter(|name| !name.is_empty())
             .unwrap_or(&self.id)
+    }
+
+    /// The files of a release: system, file.
+    pub fn files(&self, version: &str) -> Vec<(&str, String)> {
+        let main = [(X86_64, self.asset.as_str())].into_iter();
+        let others = self
+            .assets
+            .iter()
+            .map(|(system, file)| (&**system, &**file));
+        main.chain(others)
+            .filter(|(_, file)| !file.is_empty())
+            .map(|(system, file)| (system, fill_template(file, version)))
+            .collect()
+    }
+
+    /// The file of a release for this computer.
+    pub fn own_file(&self, version: &str) -> Result<String> {
+        let files = self.files(version).into_iter();
+        files
+            .filter(|(system, _)| *system == SYSTEM)
+            .map(|(_, file)| file)
+            .next()
+            .ok_or_else(|| Error::new(format!("{} has no release for {SYSTEM}", self.name)))
     }
 
     /// Its version comes with the system.
@@ -399,7 +431,7 @@ pub mod tests {
         assert_eq!(app.aliases, ["tool", "t"]);
 
         let app = added(json!({
-            "repo": "o/tool", "asset": "tool-{v}", "extraFiles": {"icon": "a.png"}, "allNotes": false,
+            "repo": "o/tool", "asset": "tool-{v}", "assets": {"aarch64-linux": "tool-{v}"}, "extraFiles": {"icon": "a.png"}, "allNotes": false,
         }));
         assert_eq!(
             app.url("2").unwrap(),
@@ -407,6 +439,19 @@ pub mod tests {
         );
         assert_eq!(app.extra_files, [("icon".into(), "a.png".into())]);
         assert!(app.fixable && !app.all_notes);
+
+        let app = added(json!({
+            "repo": "o/tool", "asset": "tool-{v}-x64", "assets": {"aarch64-linux": "tool-{v}-arm64"},
+        }));
+        assert_eq!(
+            app.files("2"),
+            [
+                ("x86_64-linux", "tool-2-x64".into()),
+                ("aarch64-linux", "tool-2-arm64".into())
+            ]
+        );
+        let app = added(json!({"repo": "o/tool", "assets": {"riscv64-linux": "tool"}}));
+        assert!(app.own_file("2").is_err());
 
         let app = added(json!({
             "command": "", "type": "source", "repo": "o/tool", "install": false, "kernelModule": true,

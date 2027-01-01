@@ -45,7 +45,7 @@ The history lists every change, and each one can be undone.
 
 ## Install
 
-You need a **flake-based NixOS** on `x86_64-linux`, in a **Git checkout** you can
+You need a **flake-based NixOS** on `x86_64-linux` or `aarch64-linux`, in a **Git checkout** you can
 write to, and a **polkit agent** for the password prompt. GNOME, KDE and
 the like bring one; a bare window manager may not.
 
@@ -60,7 +60,7 @@ the like bring one; a bare window manager may not.
 
   outputs = { nixpkgs, nixbox, ... }: {
     nixosConfigurations.my-pc = nixpkgs.lib.nixosSystem {
-      system = "x86_64-linux";
+      system = "x86_64-linux"; # or "aarch64-linux"
       modules = [ nixbox.nixosModules.default ./configuration.nix ];
     };
   };
@@ -266,6 +266,7 @@ Install the package as usual, for example in `environment.systemPackages`.
 | `type` | `"github"` | Where new versions come from, see [below](#where-new-versions-come-from) |
 | `repo` | | `owner/name` on GitHub. Optional for `npm`, where it is used for release notes |
 | `asset` | | Name of the release file, for `github` and `page` |
+| `assets` | | Names of the files for other systems than `x86_64-linux`, for `github`: `{ aarch64-linux = "…"; }`. [Their hashes](#move-your-own-packages-in) are in the pin's `hashes` |
 | `follow` | `"releases"` | For `source`: `"commits"` takes every commit as a new version |
 | `extension` | | For `vscode`: the extension, as `publisher.name` |
 | `page` | | For `page`: the address, with a slash at the end |
@@ -384,6 +385,20 @@ app from `programs.nixbox.apps` if it was there.
 | `desktopFile` | | The entry to show, for a package with several |
 | `install` | `true` | `false` when your configuration installs it in its own way, from `pkgs.addedApps`. It is updated all the same |
 | `kernelModule` | `false` | `true` for a kernel module: its update waits for a restart |
+
+**Other processors.** `asset` is the file for `x86_64-linux`. Add those for other
+systems in `assets`:
+
+```json
+"asset": "hyperfine-v{v}-x86_64-unknown-linux-musl.tar.gz",
+"assets": { "aarch64-linux": "hyperfine-v{v}-aarch64-unknown-linux-gnu.tar.gz" }
+```
+
+Every update pins all of them, so computers of both kinds can share one
+configuration. The pin holds their hashes as `"hashes": { "aarch64-linux": "sha256-…" }`.
+List the systems in the package's `meta.platforms` too: an app is left out on a
+computer it has no release for. Name the apps that one of your computers should not
+have in its `programs.nixbox.addedApps.exclude`.
 
 An app from nixpkgs has `"type": "nixpkgs"`, and `"attribute"` when the package is
 not called like the folder. It needs no pin. A `package.nix` is only for changes
@@ -572,8 +587,8 @@ $ make check   # what CI runs: the package, the module in a small system, the sa
 Commits follow [Conventional Commits](https://www.conventionalcommits.org): on `main`,
 a `fix:` or `feat:` becomes a release with its [changelog](CHANGELOG.md).
 
-Each release has a file `nixbox-x86_64-linux.tar.zst`, a binary cache with the built
-packages. The `README.txt` inside says how to use it.
+Each release has the files `nixbox-x86_64-linux.tar.zst` and
+`nixbox-aarch64-linux.tar.zst`, binary caches with the built packages. The `README.txt` inside says how to use it.
 
 To try changes against your own configuration without installing them, use
 `nixbox check`, which changes nothing:

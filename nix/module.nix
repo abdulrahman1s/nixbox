@@ -37,6 +37,7 @@ let
       repo = nullable types.str "GitHub repository, as `owner/name`.";
       tag = nullable types.str "Release tag; `{v}` is the version. Default: `v{v}`.";
       asset = nullable types.str "Name of the release file; `{v}` is the version.";
+      assets = nullable (types.attrsOf types.str) "The same for other systems than x86_64-linux: `{ aarch64-linux = \"file-{v}-arm64.tar.gz\"; }`. Their hashes are in the pin's `hashes`.";
       follow = nullable (types.enum [ "releases" "commits" ]) "For `source`: whether every commit is a new version. Default: releases.";
       extension = nullable types.str "For `vscode`: the extension, as `publisher.name`.";
       page = nullable types.str "For `page`: address of a web page that links to `asset`, with a slash at the end.";
@@ -136,7 +137,7 @@ in
       }
       {
         assertion = lib.all (info: !(lib.elem info.type [ "github" "source" "claude-code" ]) || info.repo != null) cfg.apps
-          && lib.all (info: info.type != "github" || info.asset != null) cfg.apps;
+          && lib.all (info: info.type != "github" || info.asset != null || info.assets != null) cfg.apps;
         message = "programs.nixbox.apps: an app from GitHub needs `repo` and `asset`";
       }
     ];

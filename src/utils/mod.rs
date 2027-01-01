@@ -19,6 +19,7 @@ pub mod measure;
 pub mod monitor;
 #[cfg(feature = "app")]
 pub mod pictures;
+pub mod platform;
 pub mod process;
 #[cfg(feature = "app")]
 pub mod running;

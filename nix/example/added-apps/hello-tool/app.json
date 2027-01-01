@@ -1,5 +1,5 @@
 {
   "name": "Hello", "summary": "Says hello", "category": "Development", "kind": "cli", "command": "hello", "icon": "",
-  "repo": "example/hello-tool", "tag": "v{v}", "asset": "hello-tool.tar.gz", "pattern": "\\d+", "listTags": false,
+  "repo": "example/hello-tool", "tag": "v{v}", "asset": "hello-tool.tar.gz", "assets": { "aarch64-linux": "hello-tool-arm64.tar.gz" }, "pattern": "\\d+", "listTags": false,
   "presets": [], "folders": [], "configDir": "hello-tool", "dataDirs": [".local/share/hello-tool"]
 }

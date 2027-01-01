@@ -12,6 +12,28 @@ jobs:
   check:
     uses: ./.github/workflows/check.yml
 
+  # The release job builds the file for x86_64 itself, with the new version in it.
+  # Both must come from the same commit, so this one is added to the release after it.
+  arm:
+    needs: release
+    if: needs.release.outputs.tag != ''
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    permissions:
+      contents: write # the file of the release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release.outputs.tag }}
+          persist-credentials: false
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+      - uses: ./.github/actions/libraries
+      - run: .github/scripts/pack.sh dist
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.release.outputs.tag }}
+        run: gh release upload "$TAG" "dist/nixbox-aarch64-linux.tar.zst#Binary cache for aarch64-linux" --clobber
+
   release:
     needs: check
     if: github.repository == 'abdulrahman1s/nixbox' && github.ref == 'refs/heads/main'
@@ -19,6 +41,8 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: write # the release, its tag and the commit with the changelog
+    outputs:
+      tag: ${{ steps.released.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -32,6 +56,8 @@ jobs:
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
       - uses: ./.github/actions/libraries
       - run: nix shell --inputs-from . nixpkgs#nodejs_26 --command npm ci --prefix .github/release --ignore-scripts --no-audit --no-fund
-      - env:
+      # .releaserc.yml sets `tag`, only when a commit asked for a release.
+      - id: released
+        env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: nix shell --inputs-from . nixpkgs#nodejs_26 --command .github/release/node_modules/.bin/semantic-release

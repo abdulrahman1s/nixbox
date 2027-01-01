@@ -12,6 +12,9 @@
 # the presets and folders that app.json lists, unless it says `"sandbox": false`.
 # Terminal tools run natively.
 #
+# An app is installed only on the systems it is made for: those in its package's
+# `meta.platforms` and, for a release file, with a file in `asset` or `assets`.
+#
 # A folder without an app.json is a package of the user's own: it is neither
 # installed nor updated from here.
 #
@@ -32,6 +35,20 @@ let
 
   fromNixpkgs = id: (describe id).type or "github" == "nixpkgs";
 
+  # The release file for a system. `asset` and the pin's own hash are for x86_64-linux;
+  # those for others are in `assets` and `hashes`.
+  assetOf = system: app: app.assets.${system} or (if system == "x86_64-linux" then app.asset or null else null);
+  isReleasedFor = system: id:
+    let
+      app = describe id;
+      pin = pins.${id};
+      hasHash = if system == "x86_64-linux" then pin ? hash || pin ? sha256 else pin ? hashes.${system};
+    in
+    {
+      github = assetOf system app != null && hasHash;
+      claude-code = hasHash;
+    }.${app.type or "github"} or true;
+
   # The release file, as src/sources/ pins it.
   sourceOf = pkgs: id:
     let
@@ -39,7 +56,13 @@ let
       pin = pins.${id};
       fill = builtins.replaceStrings [ "{v}" ] [ pin.version ];
       type = app.type or "github";
-      hash = { ${if pin ? hash then "hash" else "sha256"} = pin.hash or pin.sha256; };
+      inherit (pkgs.stdenv.hostPlatform) system;
+      perSystem = lib.elem type [ "github" "claude-code" ] && system != "x86_64-linux";
+      hash =
+        if perSystem then { hash = pin.hashes.${system} or (throw "added app ${id}: no release for ${system} is pinned"); }
+        else { ${if pin ? hash then "hash" else "sha256"} = pin.hash or pin.sha256; };
+      asset = assetOf system app;
+      nodeName = { x86_64-linux = "linux-x64"; aarch64-linux = "linux-arm64"; }.${system} or (throw "added app ${id}: no release for ${system}");
       owner = lib.splitString "/" app.repo;
       extension = lib.splitString "." app.extension;
     in
@@ -50,9 +73,9 @@ let
       } // (if pin ? rev then { inherit (pin) rev; } else { tag = fill (app.tag or "v{v}"); }) // hash)
       else pkgs.fetchurl ({
         url = {
-          github = "https://github.com/${app.repo}/releases/download/${fill (app.tag or "v{v}")}/${fill app.asset}";
+          github = "https://github.com/${app.repo}/releases/download/${fill (app.tag or "v{v}")}/${fill (if asset == null then throw "added app ${id}: no release for ${system}" else asset)}";
           npm = "https://registry.npmjs.org/${id}/-/${id}-${pin.version}.tgz";
-          claude-code = "https://downloads.claude.ai/claude-code-releases/${pin.version}/linux-x64/claude.zst";
+          claude-code = "https://downloads.claude.ai/claude-code-releases/${pin.version}/${nodeName}/claude.zst";
           vscode = "https://marketplace.visualstudio.com/_apis/public/gallery/publishers/${lib.elemAt extension 0}/vsextensions/${lib.elemAt extension 1}/${pin.version}/vspackage";
           page = app.page + fill app.asset;
         }.${type} or (throw "added app ${id}: unknown type ${type}");
@@ -88,6 +111,8 @@ let
       app = describe id;
       src = if fromNixpkgs id then package else (sourceOf pkgs id).src;
       package = pkgs.addedApps.${id};
+      supported = (fromNixpkgs id || isReleasedFor pkgs.stdenv.hostPlatform.system id)
+        && lib.meta.availableOn pkgs.stdenv.hostPlatform package;
       gui = app.kind == "gui";
       confined = gui && app.sandbox or true;
       sandboxed = presets:
@@ -101,7 +126,7 @@ let
     in
     {
       inherit src package;
-      install = app.install or true;
+      install = app.install or true && supported && !(lib.elem id cfg.addedApps.exclude);
       dataDirs = lib.optional (app.configDir != "") ".config/${app.configDir}" ++ app.dataDirs;
       version = if fromNixpkgs id then lib.getVersion package else pins.${id}.version;
       installed =
@@ -169,6 +194,12 @@ in
       type = lib.types.str;
       default = "added-apps";
       description = "Folder of the flake that holds the apps, a folder each.";
+    };
+    exclude = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [ ];
+      example = [ "steam-helper" ];
+      description = "Added apps that this computer does not install, when several computers share the folder.";
     };
     sandbox = lib.mkOption {
       type = lib.types.nullOr (lib.types.functionTo lib.types.package);

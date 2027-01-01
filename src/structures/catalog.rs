@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::utils::platform::SYSTEM;
 use crate::utils::{collapse_whitespace, json as js};
 
 /// A package that nixpkgs offers. It is saved as a list, in this order.
@@ -71,7 +72,7 @@ impl CatalogPackage {
             return None;
         }
         if let Some(platforms) = meta["platforms"].as_array()
-            && !platforms.iter().any(|platform| platform == "x86_64-linux")
+            && !platforms.iter().any(|platform| platform == SYSTEM)
         {
             return None;
         }

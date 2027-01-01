@@ -3,6 +3,7 @@ use serde_json::{Value, json};
 use super::{Source, newest_or};
 use crate::nix::prefetch_hash;
 use crate::structures::{App, Release};
+use crate::utils::platform::{SYSTEM, node_name};
 use crate::utils::{Result, http, json as js};
 
 const GALLERY: &str = "https://marketplace.visualstudio.com";
@@ -63,8 +64,8 @@ fn newest_version(app: &App, answer: &Value) -> Result<String> {
         .flat_map(|result| list(result, "extensions"))
         .flat_map(|extension| list(extension, "versions"))
         .filter(|version| {
-            matches!(version["targetPlatform"].as_str(), None | Some("linux-x64"))
-                && !prerelease(version)
+            let platform = version["targetPlatform"].as_str();
+            platform.is_none_or(|name| name == node_name(SYSTEM)) && !prerelease(version)
         });
     newest_or(versions.map(|version| js::text(version, "version")), || {
         format!("the marketplace has no {} for Linux", app.extension)
@@ -85,7 +86,7 @@ mod tests {
                 {"key": "Microsoft.VisualStudio.Code.PreRelease", "value": "true"},
             ]},
             {"version": "2.1", "targetPlatform": "win32-x64"},
-            {"version": "2.0", "targetPlatform": "linux-x64"},
+            {"version": "2.0", "targetPlatform": node_name(SYSTEM)},
             {"version": "1.0"},
         ]});
         assert_eq!(newest_version(&app, &answer(versions)).unwrap(), "2.0");

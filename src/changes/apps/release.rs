@@ -5,6 +5,7 @@ use std::cmp::Reverse;
 use fancy_regex::Regex;
 use serde_json::Value;
 
+use crate::utils::platform::{AARCH64, SYSTEM};
 use crate::utils::{Error, Result, find, http, is_match, json as js, process, regex};
 
 const API: &str = "https://api.github.com/repos";
@@ -20,6 +21,7 @@ pub struct FoundRelease {
     pub version: String,
     /// With {v} for the version, like `asset`.
     pub tag: String,
+    /// The file for this computer.
     pub asset: String,
     pub pattern: String,
     pub list_tags: bool,
@@ -81,15 +83,22 @@ fn is_safe_name(name: &str) -> bool {
     is_match(regex!(r"\A[A-Za-z0-9._+~@-]+\z"), name)
 }
 
-/// How suitable a release file is; None for one this computer cannot use.
-fn rate(name: &str) -> Option<u32> {
+/// How suitable a release file is; None for one that `system` cannot use.
+fn rate(name: &str, system: &str) -> Option<u32> {
+    let arm = system == AARCH64;
+    let other_processors = if arm {
+        regex!(r"(?i)x86|amd64|x64|linux64|armv?[5-7](?!4)|armhf|arm32|armel|arm[-_.]?eabi|gnueabi")
+    } else {
+        regex!(r"(?i)arm|aarch")
+    };
     let other_systems = regex!(
-        r"(?i)arm|aarch|i[3-6]86|x86[-_.]32|32[-_]?bit|riscv|ppc|powerpc|s390|mips|loong|sparc|darwin|mac|osx|apple|ios|android|freebsd|openbsd|netbsd|(?<!dar)win(dows|32|64)?(?![a-z])|wasm|\.exe|\.msi|\.dmg|\.pkg|\.apk|\.rpm|\.snap|\.flatpak|\.jar"
+        r"(?i)i[3-6]86|x86[-_.]32|32[-_]?bit|riscv|ppc|powerpc|s390|mips|loong|sparc|darwin|mac|osx|apple|ios|android|freebsd|openbsd|netbsd|(?<!dar)win(dows|32|64)?(?![a-z])|wasm|\.exe|\.msi|\.dmg|\.pkg|\.apk|\.rpm|\.snap|\.flatpak|\.jar"
     );
     let no_programs = regex!(
         r"(?i)\.(sha\d*|sha\d*sums?|md5|sig|asc|minisig|pem|sbom|json|jsonl|txt|ya?ml|zsync|blockmap|deps|patch|whl|crx|xpi|vsix)$|checksum|sha256sum|(^|[-_.])(src|source|dbg|debug|dbgsym|symbols|headers|docs?|completions|manpages?)([-_.]|$)"
     );
     if !is_safe_name(name)
+        || is_match(other_processors, name)
         || is_match(other_systems, &name.replace("x86_64", "x64"))
         || is_match(no_programs, name)
     {
@@ -125,14 +134,18 @@ fn rate(name: &str) -> Option<u32> {
     } else {
         2 // the bare program
     };
+    if arm {
+        // One that names no processor is for x86_64.
+        return is_match(regex!(r"aarch64|arm64|armv8"), &lower).then_some(kind);
+    }
     let x64 = is_match(regex!(r"x86[-_.]64|amd64|x64|64[-_]?bit|linux64"), &lower);
     Some(if x64 { kind + 20 } else { kind })
 }
 
-fn choose_asset<'a>(names: impl IntoIterator<Item = &'a str>) -> Option<&'a str> {
+fn choose_asset<'a>(names: impl IntoIterator<Item = &'a str>, system: &str) -> Option<&'a str> {
     names
         .into_iter()
-        .filter_map(|name| Some((rate(name)?, Reverse(name.len()), name)))
+        .filter_map(|name| Some((rate(name, system)?, Reverse(name.len()), name)))
         .max()
         .map(|(_, _, name)| name)
 }
@@ -219,7 +232,7 @@ pub fn find_release(link: &str) -> Result<FoundRelease> {
         let names = list(release, "assets");
         let asset = match &wanted {
             Some(wanted) => names.into_iter().find(|name| name == wanted),
-            None => choose_asset(names),
+            None => choose_asset(names, SYSTEM),
         };
         Some((js::text(release, "tag_name"), asset?))
     });
@@ -227,7 +240,7 @@ pub fn find_release(link: &str) -> Result<FoundRelease> {
         return Err(Error::new(match wanted {
             Some(wanted) => format!("The recent releases of {repo} have no file {wanted}"),
             None => format!(
-                "{repo} has no ready-made download for 64-bit Linux. It would have to be built from source, which this cannot do"
+                "{repo} has no ready-made download for {SYSTEM}. It would have to be built from source, which this cannot do"
             ),
         }));
     };
@@ -265,6 +278,7 @@ pub fn app_id(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::utils::platform::X86_64;
 
     #[test]
     fn links() {
@@ -335,7 +349,27 @@ mod tests {
                 None,
             ),
         ] {
-            assert_eq!(choose_asset(names.iter().copied()), wanted);
+            assert_eq!(choose_asset(names.iter().copied(), X86_64), wanted);
+        }
+        for (names, wanted) in [
+            (
+                &[
+                    "tool_2_amd64.deb",
+                    "tool_2_armhf.deb",
+                    "tool-v2-aarch64-unknown-linux-gnu.tar.gz",
+                    "tool-v2-aarch64-unknown-linux-musl.tar.gz",
+                    "tool-v2-armv7-unknown-linux-gnueabihf.tar.gz",
+                    "tool-v2-aarch64-apple-darwin.tar.gz",
+                ][..],
+                Some("tool-v2-aarch64-unknown-linux-musl.tar.gz"),
+            ),
+            (
+                &["jq-linux-amd64", "jq-linux-arm64"],
+                Some("jq-linux-arm64"),
+            ),
+            (&["App-1.2.AppImage", "tool-linux.tar.gz"], None),
+        ] {
+            assert_eq!(choose_asset(names.iter().copied(), AARCH64), wanted);
         }
     }
 

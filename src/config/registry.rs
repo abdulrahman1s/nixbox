@@ -102,6 +102,7 @@ mod tests {
     use super::*;
     use crate::config::Settings;
     use crate::structures::CATEGORIES;
+    use crate::utils::platform::{SYSTEM, X86_64, node_name};
 
     /// tests/module.json is what the module writes for nix/example; that it
     /// still does is what nix/check.nix tests.
@@ -155,11 +156,18 @@ mod tests {
             ),
             (
                 "hello-service",
-                "https://downloads.claude.ai/claude-code-releases/1.0/linux-x64/claude.zst",
+                &format!(
+                    "https://downloads.claude.ai/claude-code-releases/1.0/{}/claude.zst",
+                    node_name(SYSTEM)
+                ),
             ),
             (
                 "hello-tool",
-                "https://github.com/example/hello-tool/releases/download/v1.0/hello-tool.tar.gz",
+                if SYSTEM == X86_64 {
+                    "https://github.com/example/hello-tool/releases/download/v1.0/hello-tool.tar.gz"
+                } else {
+                    "https://github.com/example/hello-tool/releases/download/v1.0/hello-tool-arm64.tar.gz"
+                },
             ),
             (
                 "hello-plain",

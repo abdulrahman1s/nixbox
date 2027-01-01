@@ -15,34 +15,36 @@
 
   outputs = { self, nixpkgs, nixpak, impermanence }:
     let
-      system = "x86_64-linux";
-      pkgs = nixpkgs.legacyPackages.${system};
+      inherit (nixpkgs) lib;
+      eachSystem = make: lib.genAttrs [ "x86_64-linux" "aarch64-linux" ] (system: make system nixpkgs.legacyPackages.${system});
     in
     {
       nixosModules.default.imports = [ ./nix/module.nix (import ./nix/sandbox.nix { inherit nixpak; }) ];
 
-      packages.${system} = {
+      packages = eachSystem (system: pkgs: {
         default = pkgs.callPackage ./nix/package.nix { };
         pin = pkgs.callPackage ./nix/pin.nix { };
         handoff = pkgs.callPackage ./nix/handoff.nix { };
-      };
+      });
 
-      devShells.${system}.default = pkgs.mkShell {
-        # What the package is built and tested with.
-        inputsFrom = [ self.packages.${system}.default ];
-        packages = with pkgs; [ cargo rustc clippy rustfmt rust-analyzer actionlint jq git zsh nvd file unzip zstd ];
-        RUST_SRC_PATH = pkgs.rustPlatform.rustLibSrc;
-      };
+      devShells = eachSystem (system: pkgs: {
+        default = pkgs.mkShell {
+          # What the package is built and tested with.
+          inputsFrom = [ self.packages.${system}.default ];
+          packages = with pkgs; [ cargo rustc clippy rustfmt rust-analyzer actionlint jq git zsh nvd file unzip zstd ];
+          RUST_SRC_PATH = pkgs.rustPlatform.rustLibSrc;
+        };
+      });
 
-      checks.${system} = {
+      checks = eachSystem (system: pkgs: {
         # The unit tests are not in it: `make test`.
         package = self.packages.${system}.default;
         inherit (self.packages.${system}) handoff pin;
         tools = import ./nix/check-tools.nix { inherit pkgs; nixbox = self.packages.${system}.default; };
         module = import ./nix/check.nix { inherit self nixpkgs pkgs impermanence; };
-      } // nixpkgs.lib.mapAttrs' (file: _: {
-        name = "sandbox-${nixpkgs.lib.removeSuffix ".nix" file}";
+      } // lib.mapAttrs' (file: _: {
+        name = "sandbox-${lib.removeSuffix ".nix" file}";
         value = import (./nix/sandbox/tests + "/${file}") { inherit pkgs nixpak; };
-      }) (builtins.readDir ./nix/sandbox/tests);
+      }) (builtins.readDir ./nix/sandbox/tests));
     };
 }
