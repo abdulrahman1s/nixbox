@@ -1,5 +1,12 @@
 # Changelog
 
+# [0.5.0](https://github.com/abdulrahman1s/nixbox/compare/v0.4.0...v0.5.0) (2027-01-01)
+
+### Features
+
+* give the microphone a permission of its own ([1597239](https://github.com/abdulrahman1s/nixbox/commit/15972396463f6ce38963965c1e2c2079cd048fa0))
+* support aarch64-linux ([92e8e48](https://github.com/abdulrahman1s/nixbox/commit/92e8e48b27ff76ed80413e316c05f8e5498ee200))
+
 # [0.4.0](https://github.com/abdulrahman1s/nixbox/compare/v0.3.0...v0.4.0) (2026-12-27)
 
 ### Features
